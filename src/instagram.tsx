@@ -84,9 +84,10 @@ export function InstagramCard() {
 
   return (
     <section className="settings-card" aria-label="Instagram publishing connection">
-      <h2>Instagram publishing</h2>
+      <h2>Instagram publishing <span className="ig-badge">Optional · Connect later</span></h2>
       <p>
-        Uses the official <strong>Meta Graph API</strong> (Facebook Login for Business + direct resumable Reels
+        Deferred by default — manual preview and MP4/ZIP export work without any social account. When you are ready,
+        connect via the official <strong>Meta Graph API</strong> (Facebook Login for Business + direct resumable Reels
         upload from your PC). No password is ever requested or stored.
       </p>
 

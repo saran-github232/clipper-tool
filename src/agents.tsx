@@ -588,11 +588,29 @@ export default function AgentsWorkspace() {
                             </div>
                           )}
                           {pt.output && (
-                            <p className="field-note">
-                              {pt.output.width}×{pt.output.height} · {formatBytes(pt.output.sizeBytes)} ·{' '}
-                              {pt.output.aboveFrame ? 'PART N above frame' : 'Top overlay'} ·{' '}
-                              {pt.output.reelsSpec?.ok ? 'Reels spec OK' : 'Spec warning'}
-                            </p>
+                            <>
+                              <p className="field-note">
+                                {pt.output.width}×{pt.output.height} · {formatBytes(pt.output.sizeBytes)} ·{' '}
+                                {pt.output.aboveFrame ? 'PART N above frame' : 'Top overlay'} ·{' '}
+                                {pt.output.reelsSpec?.ok ? 'Reels spec OK' : 'Spec warning'}
+                              </p>
+                              {pt.output.qa && (
+                                <div className="qa-grid" aria-label="Quality gates">
+                                  <span className={`pill-badge ${pt.output.qa.ok ? '' : 'amber'}`}>
+                                    QA {pt.output.qa.score}
+                                  </span>
+                                  {Object.entries(pt.output.qa.gates || {}).map(([code, g]: [string, any]) => (
+                                    <span
+                                      key={code}
+                                      title={g.detail}
+                                      className={`pill-badge ${g.pass ? 'muted' : 'amber'}`}
+                                    >
+                                      {code} {g.pass ? '✓' : '!'}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </>
                           )}
                           <label>
                             Instagram caption

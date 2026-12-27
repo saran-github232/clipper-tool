@@ -9,5 +9,8 @@ The MIT license in web/LICENSE applies to original Clipper web code by GenZ Labs
 - FFmpeg and FFprobe: the binary build determines applicable LGPL/GPL obligations. ffmpeg-static's package license is not a replacement for the binary's license. https://ffmpeg.org/legal.html
 - React, Vite and other packages keep their own licenses. See package-lock.json for the exact dependency tree and each distributed package's LICENSE/NOTICE files.
 - Speech runtimes and models are installed separately and retain their providers' licenses. Cloud services are governed by their providers' terms.
+- GSAP (`gsap`): used for UI micro-motion and programmatic video overlay timelines under GreenSock's Standard License. https://gsap.com/licensing/
+- Optional local Python media integrations (installed only when opted in via `scripts/setup-media-ai.ps1`): `librosa` (ISC), `yt-dlp` (Unlicense), `whisperX` (BSD-4-Clause), `openai/whisper` (MIT), `VoiceStudio` and `ACE-Music-V1-Flash` (upstream licenses apply).
+- Distilled agent skill manifests (`server/agents/skills/`): architectural and design patterns inspired by `OpenMontage`, `hyperframes`, `gsap-skills`, `motionmaxxing`, `bang-motion`, `cinetic`, `vox-explainer-skill`, `huashu-art-motion`, `claude-drawing-skill`, `reanimate`, `elayadesign/ai-design-skills`, `youtube-agent-skill`, `corbinsylk/analyzer-skill`, and `anthropics/skills`. Each upstream repository retains its own license.
 
 This is a key-component inventory, not a complete redistribution compliance audit. Before shipping bundled binaries, verify their build configuration and distribute all required notices and corresponding source or source offers where applicable. No third-party code is relicensed by the Clipper MIT license.

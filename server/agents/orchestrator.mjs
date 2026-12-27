@@ -7,6 +7,7 @@ import { redactSecrets } from '../security/vault.mjs';
 import { runAnalystAgent, VIDEO_TYPES } from './analyst.mjs';
 import { normalizeLabelStyle, renderPart } from './render-part.mjs';
 import { publishPipelinePart } from './publisher.mjs';
+import { runQualityGates } from './qa-gates.mjs';
 
 const UUID_RE = /^[a-f0-9-]{36}$/;
 
@@ -169,6 +170,13 @@ export function createPipelineOrchestrator({
           labelStyle: p.labelStyle,
           signal,
         });
+        const qa = await runQualityGates({
+          filePath: rendered.filePath,
+          expectedDuration: rendered.duration,
+          srt: rendered.subtitle ? await readFile(path.join(outDir, rendered.subtitle), 'utf8').catch(() => '') : '',
+          aboveFrame: rendered.aboveFrame,
+          target: 'reels',
+        });
         pt.output = {
           name: rendered.name,
           subtitle: rendered.subtitle,
@@ -178,6 +186,7 @@ export function createPipelineOrchestrator({
           sizeBytes: rendered.sizeBytes,
           aboveFrame: rendered.aboveFrame,
           reelsSpec: rendered.reelsSpec,
+          qa,
         };
         pt.status = 'rendered';
         pt.error = '';

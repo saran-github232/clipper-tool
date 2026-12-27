@@ -160,6 +160,21 @@ Storage paths and the browser download location are labeled as runtime/browser c
 
 The legal section contains Terms and Conditions, a Privacy Policy, the MIT license for original Clipper web code, and third-party notices. Owner: **GenZ Labs**. Support/privacy: **genzlabs2599@gmail.com**. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Third-party components retain their licenses; this does not relicense MediaBunny, FFmpeg, vendored code or downloaded models. The documents describe this local build; review them and dependency redistribution requirements before a public commercial release. [GitHub's licensing guide](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) explains repository license scope.
 
+## Clipper Studio v2 additions
+
+Clipper Studio v2 upgrades the UI to a **Dark Editorial Creative Studio** (obsidian/graphite surfaces, electric-emerald accents, grouped sidebar, `Ctrl+K` Command Palette, and global **Queue** drawer) and adds three new studios backed by 5 distilled `SKILL.md` sub-agents (`server/agents/skills/`):
+
+- **Script to Video** (`/script-to-video`): Google Flow–style storyboard studio powered by `gemini-2.5-flash` (scene planning) and `gemini-2.5-flash-image` (scene stills), with **automatic local HyperFrames/GSAP motion-graphic fallback**, single-scene regeneration, Ken Burns camera moves, FFmpeg assembly, synchronized SRT output, and `G0–G5` QA checks.
+- **Voice Studio** (`/voice-studio`): Batch voice changer for **1 to 50 videos** using **lossless `-c:v copy`** (keeps every video frame 100% identical while transforming spoken audio via local FFmpeg formant/pitch presets or an optional `debpalash/VoiceStudio` local HTTP API). Requires explicit voice-consent confirmation and supports streamed ZIP downloads.
+- **Motion & Frames Lab** (`/motion-lab`): 7 distilled motion/frame grammars (`minimal-part-header`, `editorial-vox`, `cinetic-dark`, `bang-kinetic`, `watercolor-brush`, `bauhaus-grid`, `ink-wash`), deterministic Playwright/Chromium HTML-to-MP4 frame capture (`server/render/motion-capture.mjs`), FFmpeg alpha compositor (`server/render/compositor.mjs`), an Opening Hook Scorer, and a live viewer for all **5 trained sub-agents** (`video-analyst-hook`, `motion-frame-director`, `script-to-video-producer`, `batch-voice-engineer`, `qa-gatekeeper`).
+- **Audio Intelligence, Procedural Art & URL Import (optional):**
+  - `server/audio-intel.py` (`librosa`): BPM, beats, energy peaks, and silence detection.
+  - `server/procedural-art.py` (CPU `Pillow`/`NumPy`): zero-GPU stylized scene generation inspired by `claude-drawing-skill`.
+  - `server/url-import.mjs` (`yt-dlp`): SSRF-guarded (`https://` only, private/loopback IPs blocked), rights-gated URL import.
+  - Run `powershell -ExecutionPolicy Bypass -File scripts/setup-media-ai.ps1` (pass `-IncludeWhisperX` for WhisperX/Whisper on Python 3.11/3.12) to create an isolated `.venv-media` without affecting your global Python.
+
+> **Instagram status:** Deferred behind an **Optional · Connect later** label in Settings. Local preview and manual MP4/ZIP export are the primary workflow; you can connect the existing Meta Graph API module later if desired.
+
 ## Two-agent automation & Instagram publishing
 
 Open **Agents & publish** (`/agents`) to run the two-agent workflow on up to 3-hour videos:

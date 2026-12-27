@@ -20,14 +20,17 @@
 
 ---
 
-## Dependency Audit (`npm audit --omit=dev`, 27 Dec 2026)
+## Dependency Audit (`npm audit --omit=dev`, 27 Dec 2026 — after `npm audit fix`)
 
-Non-breaking `npm audit` reported **7 advisories (4 moderate, 3 high)** in transitive/existing dependencies:
+All **3 high-severity** advisories (`body-parser`, `react-router`, `react-router-dom`) and `qs` were **patched** cleanly via non-breaking `npm audit fix`. **0 high / 0 critical** advisories remain. Only **3 moderate** transitive advisories remain in `archiver@8`'s upstream dependency chain:
 
-- `body-parser` (2.0.0–2.3.0, high — `GHSA-27r3-jxmh-p828`): non-breaking `npm audit fix` available.
-- `qs` (6.7.0–6.16.0, moderate — `GHSA-6pq8-jhm2-2vcw`): non-breaking `npm audit fix` available.
-- `react-router` / `react-router-dom` (7.0.0–7.18.4, high — `GHSA-2rq8-3rm6-2w8f`, `GHSA-qhgm-jj2j-75wj`): non-breaking `npm audit fix` available (note: SSR DoS does not apply directly to this client-only SPA, still recommended to update).
 - `minimatch` → `readdir-glob` → `archiver@8` (moderate — `GHSA-g3hv-75wg-m249`, `GHSA-c859-jr93-m5j4`): upstream fix currently suggests downgrading `archiver@7.0.1` (breaking change); deferred until `archiver` publishes an updated `readdir-glob`/`minimatch`.
+
+## Additional v2 Security Controls
+
+- **URL import SSRF guard (`server/url-import.mjs`):** `validateImportUrl()` permits only `https://`, blocks `localhost`/`.local`/`.internal` and private/loopback/link-local IP ranges, enforces `--no-playlist`, `--max-filesize 2G`, 3-hour max duration, `shell: false`, and requires explicit `rightsConfirmed: true`.
+- **Voice Studio consent & transparency (`server/agents/voice-studio.mjs`):** Mandatory `consentConfirmed: true` before processing any batch of 1–50 videos; embeds `comment=ai_voice_replaced:true` metadata and logs `aiVoiceReplaced: true` to the append-only audit log.
+- **Motion template HTML escaping (`shared/motion-templates/templates.mjs`):** Escapes all dynamic text (`title`, `subtitle`, `body`, `footer`) before rendering inside headless Chromium/Playwright.
 
 ---
 
