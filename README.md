@@ -446,7 +446,7 @@ clipper-tool/
 
 Latest verified checks (27 December 2026):
 - **`npm run typecheck`:** Passed (**0 errors**).
-- **`npm test`:** **40 / 40 passed** — covers windowed clipping, exact `From/To`, SRT rebasing, packet-exact copy exports, `PART 1` above-frame pixel rendering, `G0–G5` QA gates, lossless `-c:v copy` voice transformation, AES-256-GCM vault tamper rejection, SSRF guards, secret redaction, CSRF protection, and mocked resumable Reels upload + idempotency.
+- **`npm test`:** **42 / 42 passed** — covers windowed clipping, exact `From/To`, pixel-verified `Auto Split` / `Trim Ranges` / `Merge Clips` (`tests/batch-regressions.test.mjs`), SRT rebasing, packet-exact copy exports, `PART 1` above-frame pixel rendering, `G0–G5` QA gates, lossless `-c:v copy` voice transformation, AES-256-GCM vault tamper rejection, SSRF guards, secret redaction, CSRF protection, and mocked resumable Reels upload + idempotency.
 - **`npm run build`:** Passed — lightweight lazy chunks (`motion-lab`: `3.81 KB`, `voice-studio`: `7.20 KB`, `script-to-video`: `7.46 KB`, `editor-route`: `11.44 KB`, `agents`: `16.21 KB`).
 - **Playwright Edge E2E:**
   - `tests/e2e/agents.spec.ts`: **2 / 2 passed**
@@ -462,6 +462,7 @@ Latest verified checks (27 December 2026):
 - **MKV / unsupported codec won't play in browser:** Click **Create compatible playback preview** in Batch Clips. This creates an H.264/AAC preview proxy while keeping your original untouched for exports.
 - **Port already in use:** Another Clipper instance is running — either open that tab or start with `$env:PORT = '4320'; npm run dev`.
 - **Session expired after restart:** Simply refresh the browser tab to receive a new `clipper_session` cookie.
+- **UI updated but backend behavior looks old (e.g., Auto Split starts at `00:00:00` or `Part 1` doesn't increment):** Vite HMR only reloads frontend React files (`src/`). After pulling or editing any `server/*.mjs` file, **stop (`Ctrl+C`) and restart `npm run dev`**, then refresh the browser tab.
 
 ---
 
