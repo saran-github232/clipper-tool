@@ -2,6 +2,28 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Bot, CheckCircle2, Download, ExternalLink, Pause, Play, RefreshCw, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { api, json, notify, upload, type UploadProgressInfo } from './api';
 import { UploadProgressCard } from './components/upload-progress';
+import { PrecisionScrubber } from './components/precision-scrubber';
+
+function PartVideoPreview({ src, duration, showSafeZone }: { src: string; duration: number; showSafeZone: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [t, setT] = useState(0);
+  return (
+    <>
+      <div className="reel-preview-wrap">
+        <video
+          ref={ref}
+          controls
+          preload="metadata"
+          src={src}
+          onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
+          onSeeked={(e) => setT(e.currentTarget.currentTime)}
+        />
+        {showSafeZone && <div className="ig-safe-overlay" aria-hidden="true" />}
+      </div>
+      <PrecisionScrubber videoRef={ref} duration={duration} currentTime={t} onSeek={setT} compact />
+    </>
+  );
+}
 import { FRAME_PRESETS } from '../shared/frame-presets.mjs';
 
 const VIDEO_TYPE_OPTIONS = [
@@ -588,14 +610,11 @@ export default function AgentsWorkspace() {
                             {formatTimecode(pt.start)} → {formatTimecode(pt.end)} ({pt.duration.toFixed(1)}s)
                           </p>
                           {pt.output?.name && (
-                            <div className="reel-preview-wrap">
-                              <video
-                                controls
-                                preload="metadata"
-                                src={`/api/agents/pipelines/${activePipeline.id}/files/${encodeURIComponent(pt.output.name)}?preview=1`}
-                              />
-                              {showSafeZone && <div className="ig-safe-overlay" aria-hidden="true" />}
-                            </div>
+                            <PartVideoPreview
+                              src={`/api/agents/pipelines/${activePipeline.id}/files/${encodeURIComponent(pt.output.name)}?preview=1`}
+                              duration={pt.output.duration || pt.duration}
+                              showSafeZone={showSafeZone}
+                            />
                           )}
                           {pt.output && (
                             <>

@@ -2,6 +2,25 @@ import React, { useEffect, useState } from 'react';
 import { Clapperboard, Download, Play, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { api, json, notify } from './api';
 import { FRAME_PRESETS } from '../shared/frame-presets.mjs';
+import { PrecisionScrubber } from './components/precision-scrubber';
+
+function S2VPreviewPlayer({ src, duration }: { src: string; duration: number }) {
+  const ref = React.useRef<HTMLVideoElement>(null);
+  const [t, setT] = useState(0);
+  return (
+    <>
+      <video
+        ref={ref}
+        controls
+        style={{ width: '100%', maxHeight: 420, borderRadius: 8, background: '#000' }}
+        src={src}
+        onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
+        onSeeked={(e) => setT(e.currentTarget.currentTime)}
+      />
+      <PrecisionScrubber videoRef={ref} duration={duration} currentTime={t} onSeek={setT} enableGlobalKeys />
+    </>
+  );
+}
 
 export default function ScriptToVideoStudio() {
   const [templates, setTemplates] = useState<any[]>([]);
@@ -206,10 +225,9 @@ export default function ScriptToVideoStudio() {
 
               {active.output?.name && (
                 <div style={{ margin: '14px 0', padding: 14, borderRadius: 12, background: '#07080b', border: '1px solid rgba(255,255,255,0.08)' }}>
-                  <video
-                    controls
-                    style={{ width: '100%', maxHeight: 420, borderRadius: 8, background: '#000' }}
+                  <S2VPreviewPlayer
                     src={`/api/script-to-video/projects/${active.id}/files/${active.output.name}?preview=1`}
+                    duration={active.output.duration || 0}
                   />
                   <div className="range-actions" style={{ marginTop: 10 }}>
                     <a className="primary" href={`/api/script-to-video/projects/${active.id}/files/${active.output.name}`} download>

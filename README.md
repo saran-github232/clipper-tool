@@ -209,6 +209,7 @@ flowchart TB
 
 ### 5.2 Batch Clips — Trim, Merge & Exact `From → To` Auto Split (`/batch`)
 - **Live footage upload progress:** Uses `XMLHttpRequest` (`src/api.ts`) + [UploadProgressCard](file:///c:/AndroidPro/clipper/src/components/upload-progress.tsx) across **Batch clips**, **Agents & QA**, and **Voice Studio** (showing `File X of N`). Displays filename, percentage bar, **MB/GB uploaded of total**, live **upload speed (MB/s)**, **ETA**, FFprobe verification state, and a **Cancel** button.
+- **Precision video scrubber everywhere:** [PrecisionScrubber](file:///c:/AndroidPro/clipper/src/components/precision-scrubber.tsx) adds smooth throttled dragging, a **zoomed fine-scrub bar** (`±30s`, **`±2m`**, or `±5m` around the playhead — ideal for 2–3 hour movies!), hover timecode tooltips, and **`←` / `→` 5-second** (`Shift+←/→`: `1s`, `Ctrl+←/→`: `1m`, `Space`: Play/Pause) controls across **Batch Clips**, **Review**, **Clip Editor**, **Agents & QA**, and **Script to Video**.
 - Supports source videos up to **3 hours** (up to 100 GB or free disk minus 512 MB).
 - Optional **H.264/AAC compatibility playback proxy** for browser-unfriendly containers (like MKV); native exports always read the original source.
 - Three workflows:
