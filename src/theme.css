@@ -547,6 +547,28 @@ input, select, textarea {
   margin-top: 4px;
 }
 
+.add-text-box {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.add-text-box .check-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex: 0 0 16px;
+  margin: 2px 0 0;
+}
+
+.add-text-fields {
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;

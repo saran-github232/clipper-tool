@@ -14,6 +14,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { ffmpeg, probe, run, planClips, planRanges, planWindowedClips, dimensions, parseSrt, clipSrt, stamp } from './media.mjs';
+import { resolveClipLabel } from '../shared/label-series.mjs';
+import { resolveFontPath } from './agents/render-part.mjs';
 import {speechRoutes} from './speech.mjs';
 import {cloudSpeechRoutes} from './cloud-speech.mjs';
 import {driveRoutes} from './drive.mjs';
@@ -142,9 +144,14 @@ app.post('/api/jobs',async(req,res)=>{
   if(merge&&b.mode==='copy')return res.status(400).json({error:'Use exact cuts for a frame-accurate merged sequence.'});
   if(b.mode==='exact'&&['smpte2084','arib-std-b67'].includes(m.colorTransfer))return res.status(400).json({error:'HDR footage: choose Original copy to preserve its color. SDR caption rendering is not suitable for this source.'});
   const caption=String(b.caption||'').slice(0,1000),label=String(b.label||'').slice(0,100),srt=String(b.srt||'');parseSrt(srt);
-  if(b.mode==='copy'&&(caption||label||srt||b.resolution!=='original'))return res.status(400).json({error:'Original copy requires no overlays or scaling.'});
+  const labelMode=['series','fixed','custom'].includes(b.labelMode)?b.labelMode:'series';
+  const labelPosition=['above','top','bottom'].includes(b.labelPosition)?b.labelPosition:'top';
+  const labelStart=b.labelStart!==undefined&&b.labelStart!==null&&b.labelStart!==''?Math.max(0,Math.floor(Number(b.labelStart)||0)):null;
+  const clipLabels=Array.isArray(b.clipLabels)?b.clipLabels.slice(0,200).map(v=>String(v||'').trim().slice(0,100)):[];
+  const hasAnyLabel=labelMode==='custom'?clipLabels.some(Boolean):!!label.trim();
+  if(b.mode==='copy'&&(caption||hasAnyLabel||srt||b.resolution!=='original'))return res.status(400).json({error:'Original copy requires no overlays or scaling.'});
   if(b.mode==='copy'&&!['h264','hevc','mpeg4','av1'].includes(m.codec))return res.status(400).json({error:'This codec cannot be copied to MP4. Choose exact export.'});
-  const job={id:randomUUID(),mediaId:m.id,name:m.name,createdAt:Date.now(),temporary:true,merge,custom:!!b.ranges,status:'queued',interval:Number(b.interval)||60,splitFrom,splitTo:Math.min(m.duration,splitTo),resolution:b.resolution,mode:b.mode,caption,label,srt,position:b.position==='top'?'top':'bottom',clips,outputs:[],progress:0};
+  const job={id:randomUUID(),mediaId:m.id,name:m.name,createdAt:Date.now(),temporary:true,merge,custom:!!b.ranges,status:'queued',interval:Number(b.interval)||60,splitFrom,splitTo:Math.min(m.duration,splitTo),resolution:b.resolution,mode:b.mode,caption,label,labelMode,labelPosition,labelStart,clipLabels,srt,position:b.position==='top'?'top':'bottom',clips,outputs:[],progress:0};
   await save('jobs',job);res.status(201).json(job);void pump();
 });
 app.post('/api/jobs/:id/edit',async(req,res)=>{
@@ -201,27 +208,53 @@ async function pump(){
       for(const name of (await readdir(dir)).filter(n=>/^Part-\d+\.mp4$/.test(n)).sort()){const meta=await probe(path.join(dir,name));job.outputs.push({name,duration:meta.duration,width:meta.width,height:meta.height});}
     }else{
       const cues=parseSrt(job.srt),size=dimensions(m.width,m.height,job.resolution);
-      for(const clip of job.clips){
+      const fontPath=resolveFontPath();
+      const fontArg=fontPath?`fontfile='${fontPath.replace(/\\/g,'/').replace(/:/g,'\\:').replace(/'/g,"\\'")}':`:'';
+      const labelPos=job.labelPosition||'top';
+      const labelMode=job.labelMode||'series';
+      const hasAnyLabel=labelMode==='custom'?(job.clipLabels||[]).some(Boolean):!!String(job.label||'').trim();
+      const padH=(job.mode!=='copy'&&hasAnyLabel&&labelPos==='above')?Math.max(48,Math.round(size.height*0.11/2)*2):0;
+      const expectedH=size.height+padH;
+      for(let clipIdx=0;clipIdx<job.clips.length;clipIdx++){
+        const clip=job.clips[clipIdx];
         if(signal.aborted)throw new Error('Paused');
         const name=`Part-${String(clip.part).padStart(4,'0')}.mp4`;
         if(job.outputs.some(o=>o.name===name))continue;
         let subtitle=clipSrt(cues,clip.start,clip.duration);
-        const title=[job.label.replaceAll('{part}',String(clip.part)),job.caption].filter(Boolean).join('\n').replace(/[{}<>]/g,'');
+        const clipLabel=resolveClipLabel({
+          text:job.label||'',
+          mode:labelMode,
+          index:clipIdx,
+          startNumber:job.labelStart,
+          customLabel:(job.clipLabels||[])[clipIdx]||'',
+        });
+        const title=String(job.caption||'').replace(/[{}<>]/g,'');
         const partCues=[...(title?[{start:clip.start,end:clip.start+clip.duration,text:title}]:[]),...cues];
         const burn=clipSrt(partCues,clip.start,clip.duration);
         await writeFile(path.join(dir,'overlay.srt'),burn);
         const filter=[`scale=${size.width}:${size.height}`];
+        if(padH>0)filter.push(`pad=${size.width}:${expectedH}:0:${padH}:black`);
+        if(clipLabel&&job.mode!=='copy'){
+          await writeFile(path.join(dir,'label.txt'),clipLabel,'utf8');
+          const fontSize=Math.max(22,Math.round(size.height*0.048));
+          const yExpr=labelPos==='above'
+            ?`(${padH}-text_h)/2`
+            :labelPos==='top'
+              ?`${Math.round(size.height*0.05)}`
+              :`h-text_h-${Math.round(size.height*0.08)}`;
+          filter.push(`drawtext=${fontArg}textfile='label.txt':reload=0:fontsize=${fontSize}:fontcolor=white:box=1:boxcolor=black@0.72:boxborderw=${Math.max(8,Math.round(fontSize*0.28))}:x=(w-text_w)/2:y=${yExpr}`);
+        }
         if(burn)filter.push(`subtitles=overlay.srt:force_style='FontName=Arial,FontSize=22,Alignment=${job.position==='top'?8:2},MarginV=24,Outline=1'`);
         const partial=name+'.partial.mp4';
         try{
           const encoding=job.mode==='copy'?['-c','copy','-avoid_negative_ts','make_zero']:['-vf',filter.join(','),'-c:v','libx264','-preset','veryfast','-crf','16','-pix_fmt','yuv420p','-c:a','aac','-b:a','320k'];
           await run(ffmpeg,['-hide_banner','-v','error','-y','-ss',String(clip.start),'-i',source,'-t',String(clip.duration),'-map','0:v:0','-map','0:a:0?',...encoding,'-movflags','+faststart',partial],{signal,cwd:dir});
           const meta=await probe(path.join(dir,partial));
-          if(job.mode!=='copy'&&(meta.width!==size.width||meta.height!==size.height))throw new Error('Output dimensions did not match the requested size.');
+          if(job.mode!=='copy'&&(meta.width!==size.width||meta.height!==expectedH))throw new Error('Output dimensions did not match the requested size.');
           await rename(path.join(dir,partial),path.join(dir,name));
           const srtName=name.replace('.mp4','.srt');if(subtitle)await writeFile(path.join(dir,srtName),subtitle);
-          job.outputs.push({name,duration:meta.duration,width:meta.width,height:meta.height,subtitle:subtitle?srtName:undefined});job.progress=job.outputs.length/job.clips.length;await save('jobs',job);
-        }finally{await rm(path.join(dir,partial),{force:true});}
+          job.outputs.push({name,duration:meta.duration,width:meta.width,height:meta.height,label:clipLabel||undefined,subtitle:subtitle?srtName:undefined});job.progress=job.outputs.length/job.clips.length;await save('jobs',job);
+        }finally{await rm(path.join(dir,partial),{force:true});await rm(path.join(dir,'label.txt'),{force:true});}
       }
     }
     if(job.merge){
