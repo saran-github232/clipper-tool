@@ -208,18 +208,90 @@ flowchart TB
 - Explicit **Save project** flushing with unsaved-changes warnings.
 
 ### 5.2 Batch Clips — Trim, Merge & Exact `From → To` Auto Split (`/batch`)
+
+#### Trim Ranges vs. Merge Clips vs. Auto Split
+
+```text
+Source video (e.g., 2h 57m movie):
+[ Intro / Titles ][============ Main Movie Content ============][ End Credits ]
+00:00:00          00:02:15                              02:52:40       02:57:02
+
+1) Trim ranges  → Pick exact moments; each becomes its own MP4
+   [00:10:00–00:12:00]  ──►  Part-0001.mp4  (Part 1)
+   [00:45:00–00:47:30]  ──►  Part-0002.mp4  (Part 2)
+
+2) Merge clips  → Pick 2+ ranges (≤ 3 min each); joined into 1 video in order
+   [Range 1 (Part 1)] + [Range 2 (Part 2)] + [Range 3 (Part 3)]  ──►  Merged.mp4
+
+3) Auto split   → Skip intros & credits with From → To; splits automatically
+   From: 00:02:15  ──►  To: 02:52:40  (Clip length: 1, 1.5, 2, 2.5, or 3 min)
+   ──►  Part-0001.mp4 (Part 1) · Part-0002.mp4 (Part 2) · Part-0003.mp4 (Part 3) ...
+```
+
+| Workflow | Output | Best For |
+| :--- | :--- | :--- |
+| **Trim ranges** | Separate MP4 per range | Picking specific highlights across a long video |
+| **Merge clips** | 1 combined MP4 (`Merged.mp4`) | Combining multiple short highlights (each range ≤ 3 min) into one story |
+| **Auto split** | Ordered numbered clips inside `From → To` | Splitting a full movie/podcast into 1, 1.5, 2, 2.5, or 3-min parts while skipping opening/end credits |
+
 - **Live footage upload progress:** Uses `XMLHttpRequest` (`src/api.ts`) + [UploadProgressCard](file:///c:/AndroidPro/clipper/src/components/upload-progress.tsx) across **Batch clips**, **Agents & QA**, and **Voice Studio** (showing `File X of N`). Displays filename, percentage bar, **MB/GB uploaded of total**, live **upload speed (MB/s)**, **ETA**, FFprobe verification state, and a **Cancel** button.
-- **Precision video scrubber everywhere:** [PrecisionScrubber](file:///c:/AndroidPro/clipper/src/components/precision-scrubber.tsx) adds smooth throttled dragging, a **zoomed fine-scrub bar** (`±30s`, **`±2m`**, or `±5m` around the playhead — ideal for 2–3 hour movies!), hover timecode tooltips, and **`←` / `→` 5-second** (`Shift+←/→`: `1s`, `Ctrl+←/→`: `1m`, `Space`: Play/Pause) controls across **Batch Clips**, **Review**, **Clip Editor**, **Agents & QA**, and **Script to Video**.
+- **Precision video scrubber everywhere:** [PrecisionScrubber](file:///c:/AndroidPro/clipper/src/components/precision-scrubber.tsx) solves jumpy scrubbing on 2–3 hour videos:
+
+```text
+Full timeline   [========●─────────────────────────────]  00:26:30.683 / 02:57:02.549
+Fine scrub ±2m  [───────────────●──────────────────────]  24:30  to  28:30  (±30s | ±2m | ±5m)
+Controls        [« 1m] [‹ 5s] [-1s] [ ▶ ] [+1s] [5s ›] [1m »]
+```
+
+  - **Smooth dragging** via throttled `requestAnimationFrame` seeking + hover timecode tooltip.
+  - **Keyboard shortcuts:** `←` / `→` = **5 seconds**, `Shift + ←/→` = **1 second**, `Ctrl + ←/→` = **1 minute**, `Space` = **Play / Pause**.
+  - Wired across **Batch Clips**, **Review**, **Clip Editor**, **Agents & QA**, and **Script to Video**.
 - Supports source videos up to **3 hours** (up to 100 GB or free disk minus 512 MB).
 - Optional **H.264/AAC compatibility playback proxy** for browser-unfriendly containers (like MKV); native exports always read the original source.
-- Three workflows:
-  1. **Trim ranges:** Choose multiple exact `HH:MM:SS.mmm` ranges — each becomes its own video.
-  2. **Merge clips:** Combine 2+ ranges (up to 3 min each) into one continuous video with normalized timestamps and trimmed audio padding.
-  3. **Auto split (with exact `From → To` window):** Skip opening movie titles/director names and end credits! Enter **From** and **To** timestamps (or click **Mark start** / **Mark end** directly from the player), verify them with **Preview start** / **Preview last 10s**, reset with **Full video**, see the live clip count estimate, and split into `1`, `1.5`, `2`, `2.5`, or `3`-minute parts. Works in both **Precise cuts** and **Original copy** modes.
-- **Add text toggle (Trim ranges, Merge clips & Auto split):** Turn on **Add text** to burn a persistent label (e.g., `Part 1`, `Episode 1`, `Clip {n}`) continuously from start to end of every clip. Choose **Continuous numbering** (`Part 1`, `Part 2`, `Part 3`, … with auto-detected or custom start number), **Same text on every clip**, or **Custom text per range** (Trim/Merge). Default position is **Above frame** (adds a clean top bar above the video so no footage is covered — or sits cleanly inside the built-in top black space when rendering `16:9` footage inside `9:16` Instagram Reels / YouTube Shorts Fit mode!); **Top inside frame** and **Bottom inside frame** are also available. Powered by [shared/label-series.mjs](file:///c:/AndroidPro/clipper/shared/label-series.mjs) and FFmpeg `drawtext` (`textfile=` for Unicode/punctuation safety). In **Merge clips**, each merged segment keeps its own continuous `Part N` label above the frame.
-- **Platform & dimensions selector right in Batch clips:** Choose exact target specs directly before rendering across **Trim ranges**, **Merge clips**, and **Auto split** (`PLATFORM_TARGETS` in [shared/frame-presets.mjs](file:///c:/AndroidPro/clipper/shared/frame-presets.mjs)): **Instagram Reels** (`9:16`, `1080×1920`), **Instagram Stories** (`9:16`), **Instagram Portrait Feed** (`4:5`, `1080×1350`), **Instagram Square Post** (`1:1`, `1080×1080`), **Instagram Landscape Feed** (`1.91:1`, `1910×1000`), **YouTube Landscape** (`16:9`, `1920×1080`), **YouTube Shorts** (`9:16`, `1080×1920`), **YouTube Ultrawide** (`21:9`, `2520×1080`), plus `4:3`, `3:4`, `3:2`, and `2:3`, with **Fit** / **Fill** choice and live duration check warnings.
+
+#### Add Text Toggle — Continuous `Part 1`, `Part 2`, `Part 3`… Above the Frame
+Turn on **Add text** in **Trim ranges**, **Merge clips**, or **Auto split** to burn a persistent label continuously from start to end of every clip ([shared/label-series.mjs](file:///c:/AndroidPro/clipper/shared/label-series.mjs) + FFmpeg `drawtext` via `textfile=` for Unicode/punctuation safety):
+
+| Numbering Mode | What You Type | Generated Sequence |
+| :--- | :--- | :--- |
+| **Continuous numbering** | `Part 1` | `Part 1`, `Part 2`, `Part 3`, … |
+| **Continuous (custom start)** | `Part 5` (or Start number `5`) | `Part 5`, `Part 6`, `Part 7`, … |
+| **Continuous (zero-padded)** | `Part 01` | `Part 01`, `Part 02`, `Part 03`, … |
+| **Continuous (no number / token)** | `Episode` or `Clip {n}` | `Episode 1`, `Episode 2`, … / `Clip 1`, `Clip 2`, … |
+| **Same text on every clip** | `Highlights` | `Highlights`, `Highlights`, `Highlights` |
+| **Custom text per range** *(Trim/Merge)* | Per-row input | Exact text you type for each range |
+
+- **Text positions:** **Above frame** *(UI default — never covers footage)*, **Top inside frame**, or **Bottom inside frame**.
+- In **Merge clips**, each merged segment keeps its own continuous `Part N` label above the frame across the joined video.
+
+#### Picture Fit: `Fit entire video` vs. `Fill frame`
+Both options output the **exact same platform dimensions** (for example, `1080 × 1920` for **Instagram Reels** / **YouTube Shorts**). The difference is how your source video fits when its shape doesn't match the target platform:
+
+```text
+  Fit entire video (contain)           Fill frame (cover)
+  ┌──────────────────────────┐         ┌──────────────────────────┐
+  │       [  Part 1  ]       │         │ ╔══════════════════════╗ │
+  │   (clean black space)    │         │ ║                      ║ │
+  │ ╔══════════════════════╗ │         │ ║   CENTER OF VIDEO    ║ │
+  │ ║  FULL MOVIE VISIBLE  ║ │         │ ║  (left & right edges ║ │
+  │ ╚══════════════════════╝ │         │ ║   are cropped off!)  ║ │
+  │   (clean black space)    │         │ ║                      ║ │
+  │                          │         │ ╚══════════════════════╝ │
+  └──────────────────────────┘         └──────────────────────────┘
+        Exact 1080 × 1920                    Exact 1080 × 1920
+```
+
+| | **Fit entire video** (`contain`) | **Fill frame** (`cover`) |
+| :--- | :--- | :--- |
+| **Shows the full scene?** | **Yes — 100%** of the picture, nothing cut off | **No** — zooms in and crops left/right (or top/bottom) edges |
+| **Black bars?** | **Yes** — clean black bars fill empty space | **No** — video fills the screen edge-to-edge |
+| **Where `Part 1`, `Part 2`… sits** | **Cleanly above the video** in the top black bar | On top of the video near the top edge (dark box) |
+| **Captions / faces near edges** | **Always safe & visible** | Can get **cut off** near the edges |
+| **Best for** | **Movies, wide podcasts, tutorials, 2+ speakers, subtitles** | **Single centered speaker or already-vertical footage** |
+
+- **Platform & dimensions selector right in Batch clips:** Choose exact target specs directly before rendering (`PLATFORM_TARGETS` in [shared/frame-presets.mjs](file:///c:/AndroidPro/clipper/shared/frame-presets.mjs)): **Instagram Reels** (`9:16`, `1080×1920`), **Instagram Stories** (`9:16`), **Instagram Portrait Feed** (`4:5`, `1080×1350`), **Instagram Square Post** (`1:1`, `1080×1080`), **Instagram Landscape Feed** (`1.91:1`, `1910×1000`), **YouTube Landscape** (`16:9`, `1920×1080`), **YouTube Shorts** (`9:16`, `1080×1920`), **YouTube Ultrawide** (`21:9`, `2520×1080`), plus `4:3`, `3:4`, `3:2`, and `2:3`, with live duration-check warnings.
 - **Quality modes:**
-  - **Precise cuts:** H.264 CRF 16, AAC up to 320 kbps, supports burned SRT subtitles, rebased SRT sidecars, and scaling (`original`, `720p`, `1080p`, `4K`, never upscaling).
+  - **Precise cuts:** H.264 CRF 16, AAC up to 320 kbps, supports burned SRT subtitles, `Add text`, platform frame scaling, and rebased SRT sidecars.
   - **Original copy:** Stream-copies compressed packets (`-c copy`) with keyframe cuts — ultra-fast and preserves original quality (no overlays/resizing).
 - **Review & Download:** Inspect every clip in a modal, switch parts, jump to last 10 seconds, edit finished clips, rebuild missing legacy previews, or explicitly download **MP4**, **SRT**, or **MP4 + SRT (`.zip`)**.
 
@@ -254,11 +326,31 @@ From **Batch clips → Review → Edit this clip**:
   - **G5 (Captions):** SRT valid, no overlaps, no cues past video end.
 
 ### 5.5 Script to Video Studio — Google Flow–Style (`/script-to-video`)
+
+```text
+Script / Topic ──► gemini-2.5-flash (Storyboard JSON) ──► Scene 1..N Cards
+                                                              │
+              ┌───────────────────────────────────────────────┤
+              ▼                                               ▼
+  gemini-2.5-flash-image                          Local Fallback (Offline)
+  (AI Scene Still + Ken Burns)                    (HyperFrames / GSAP Motion Card)
+              └──────────────────────┬────────────────────────┘
+                                     ▼
+                    FFmpeg Concat + SRT + G0–G5 QA ──► Final.mp4 + Final.srt
+```
+
 - Paste any script or topic prompt.
 - Uses `gemini-2.5-flash` to plan ordered storyboard scenes (title, narration, visual prompt, duration, camera motion), `gemini-2.5-flash-image` for scene stills, and **automatically falls back to local HyperFrames/GSAP motion-graphic scenes** whenever offline or without an API key.
 - Edit any scene inline, **regenerate a single scene**, choose Ken Burns camera motion (`zoom-in`, `zoom-out`, `pan-left`, `pan-right`), assemble **Final MP4 + SRT**, and view its `G0–G5` QA score.
 
 ### 5.6 Voice Studio — Batch Voice Changer for 1–50 Videos (`/voice-studio`)
+
+```text
+1–50 Videos ──► Original Video Stream ────────── (-c:v copy, ZERO re-encode!) ──┐
+            └──► Original Audio Stream ──► Formant/Pitch Preset OR VoiceStudio ─┼─► Voiced MP4s + Batch ZIP
+                                           (loudnorm -14 LUFS + ai_voice tag)   ┘
+```
+
 - Upload or select **1 to 50 videos** at once.
 - Keeps every video frame **100% identical** using **lossless `-c:v copy`** (ultra-fast batch processing with zero visual quality loss!).
 - Includes 6 built-in FFmpeg formant/pitch presets (`Deep Narrator`, `Warm Radio Host`, `Crisp Studio Host`, `Bright Creator`, `Soft Documentary`, `Sci-Fi Synthetic`) + custom pitch multiplier (`0.65–1.50`), plus a pluggable local HTTP hook for **`debpalash/VoiceStudio`** (`VOICESTUDIO_URL`).
