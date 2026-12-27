@@ -308,7 +308,7 @@ All `/api/*` routes require loopback `Host`, matching `Origin`, and the `clipper
 | **System** | `GET /api/status`, `GET /api/audit` (`?format=csv` supported) |
 | **Media** | `GET /api/media`, `POST /api/media`, `GET /api/media/:id`, `GET /api/media/:id/content`, `POST /api/media/:id/preview`, `GET /api/media/:id/preview`, `POST /api/media/import-url` |
 | **Projects** | `GET /api/projects`, `GET /api/projects/:id`, `PUT /api/projects/:id`, `DELETE /api/projects/:id` |
-| **Batch Jobs** | `GET /api/jobs`, `POST /api/jobs` (supports `from`/`to` on Auto Split), `POST /api/jobs/:id/edit`, `POST /api/jobs/:id/pause`, `POST /api/jobs/:id/resume`, `GET /api/jobs/:id/files/:name`, `GET /api/jobs/:id/bundle/:name`, `DELETE /api/jobs/:id` |
+| **Batch Jobs** | `GET /api/jobs`, `POST /api/jobs` (supports `from`/`to`, `label`/`labelMode`/`labelPosition`/`labelStart`/`clipLabels`, `frameId`/`frameFit`/`platformKey`/`platformLabel`), `POST /api/jobs/:id/edit`, `POST /api/jobs/:id/pause`, `POST /api/jobs/:id/resume`, `GET /api/jobs/:id/files/:name`, `GET /api/jobs/:id/bundle/:name`, `DELETE /api/jobs/:id` |
 | **Speech** | `GET /api/speech`, `POST /api/speech/install`, `POST /api/speech/transcribe`, `POST /api/speech/cancel`, `GET /api/speech/:id/transcript` |
 | **Cloud Captions** | `GET /api/cloud-speech`, `POST /api/cloud-speech/settings`, `POST /api/cloud-speech/transcribe`, `POST /api/cloud-speech/cancel` |
 | **Two-Agent Pipelines** | `GET /api/agents/pipelines`, `POST /api/agents/pipelines`, `GET /api/agents/pipelines/:id`, `PATCH /api/agents/pipelines/:id/analysis`, `PATCH /api/agents/pipelines/:id/parts/:part`, `POST /api/agents/pipelines/:id/approve`, `POST /api/agents/pipelines/:id/pause`, `POST /api/agents/pipelines/:id/resume`, `GET /api/agents/pipelines/:id/files/:name`, `DELETE /api/agents/pipelines/:id` |
@@ -366,7 +366,8 @@ clipper-tool/
 │   ├── setup-speech.ps1          # Installs .venv (Vosk + NVIDIA Riva)
 │   └── setup-media-ai.ps1        # Installs .venv-media (librosa, Pillow, yt-dlp, optional WhisperX)
 ├── shared/
-│   ├── frame-presets.mjs         # 10 video aspect-ratio presets
+│   ├── frame-presets.mjs         # 10 aspect-ratio presets + Instagram/YouTube PLATFORM_TARGETS
+│   ├── label-series.mjs          # Continuous Part 1/2/3, fixed & custom series label helper
 │   └── motion-templates/
 │       └── templates.mjs         # 7 distilled HTML/CSS/JS motion grammars
 ├── server/
@@ -405,7 +406,7 @@ clipper-tool/
 │   ├── api.ts                    # Fetch, JSON, upload & toast helpers
 │   ├── theme.css                 # Dark Editorial Creative Studio design system
 │   ├── styles.css                # Component & layout styles
-│   ├── components/               # command-palette.tsx, job-drawer.tsx
+│   ├── components/               # command-palette.tsx, job-drawer.tsx, upload-progress.tsx, precision-scrubber.tsx
 │   ├── batch.tsx                 # Trim, merge, exact From/To auto-split, review & download
 │   ├── clip-editor.tsx           # Finished-clip text/emoji/ratio editor
 │   ├── text-style-controls.tsx   # Fonts, colors & offline Unicode Emoji 16.0 picker
@@ -449,12 +450,15 @@ clipper-tool/
 
 Latest verified checks (27 December 2026):
 - **`npm run typecheck`:** Passed (**0 errors**).
-- **`npm test`:** **42 / 42 passed** — covers windowed clipping, exact `From/To`, pixel-verified `Auto Split` / `Trim Ranges` / `Merge Clips` (`tests/batch-regressions.test.mjs`), SRT rebasing, packet-exact copy exports, `PART 1` above-frame pixel rendering, `G0–G5` QA gates, lossless `-c:v copy` voice transformation, AES-256-GCM vault tamper rejection, SSRF guards, secret redaction, CSRF protection, and mocked resumable Reels upload + idempotency.
+- **`npm test`:** **44 / 44 passed** — covers windowed clipping, exact `From/To`, Instagram & YouTube platform presets (`tests/batch-platforms.test.mjs`), pixel-verified `Auto Split` / `Trim Ranges` / `Merge Clips` (`tests/batch-regressions.test.mjs`), series label numbering (`tests/label-series.test.mjs`), SRT rebasing, packet-exact copy exports, `PART 1` above-frame pixel rendering, `G0–G5` QA gates, lossless `-c:v copy` voice transformation, AES-256-GCM vault tamper rejection, SSRF guards, secret redaction, CSRF protection, and mocked resumable Reels upload + idempotency.
 - **`npm run build`:** Passed — lightweight lazy chunks (`motion-lab`: `3.81 KB`, `voice-studio`: `7.20 KB`, `script-to-video`: `7.46 KB`, `editor-route`: `11.44 KB`, `agents`: `16.21 KB`).
 - **Playwright Edge E2E:**
   - `tests/e2e/agents.spec.ts`: **2 / 2 passed**
   - `tests/e2e/v2.spec.ts`: **4 / 4 passed** (Home, `Ctrl+K`, Queue drawer, Motion Lab, Script to Video, 2-video Voice Studio batch + ZIP)
   - `tests/e2e/autosplit.spec.ts`: **1 / 1 passed** (180 s video with `00:00:20.000 → 00:02:40.000` at `1.5 min` → 2 exact Review clips)
+  - `tests/e2e/add-text.spec.ts`: **1 / 1 passed** (`Part 1` / `Part 2` continuous above-frame bar)
+  - `tests/e2e/upload-progress.spec.ts`: **1 / 1 passed** (live upload progress card: `%`, size, speed, ETA, Cancel)
+  - `tests/e2e/scrubber.spec.ts`: **1 / 1 passed** (full bar, `±30s`/`±2m`/`±5m` fine-scrub bar, `←`/`→` exact 5s seeking)
 
 ---
 
