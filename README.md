@@ -1,230 +1,483 @@
-# Clipper Studio web app
+# Clipper Studio v2
 
-This guide covers the **Clipper Studio** web application.
+**Local-First AI Creative Video Studio** — multitrack timeline editing, exact `From → To` windowed auto-splitting, two-agent video analysis & `PART N` Reels rendering, Google Flow–style **Script to Video**, **1–50 video batch voice changing** (lossless `-c:v copy`), **7 distilled motion & frame grammars**, **5 trained `SKILL.md` sub-agents**, and automated **`G0–G5` quality gates** — running privately on your own PC.
 
-## Run locally
+[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
+![Version](https://img.shields.io/badge/Version-2.0.0-111827.svg)
+![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933.svg)
+![Frontend](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite%207-646cff.svg)
+![Media Engine](https://img.shields.io/badge/Media-FFmpeg%20%2B%20MediaBunny-007808.svg)
 
-Use Node.js 22.12 or newer. In PowerShell:
+> **Owner & Copyright:** **GenZ Labs** · Support & Privacy: `genzlabs2599@gmail.com`  
+> **Repository:** <https://github.com/saran-github232/clipper-tool>  
+> **License:** [MIT License](LICENSE) for original Clipper Studio code (third-party components retain their own licenses — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+
+---
+
+## Table of Contents
+
+1. [What Clipper Studio Is](#1-what-clipper-studio-is)
+2. [Quick Start & Execution Guide](#2-quick-start--execution-guide)
+3. [System Architecture](#3-system-architecture)
+4. [Frameworks, Libraries & Tech Stack](#4-frameworks-libraries--tech-stack)
+5. [Core Concept & Feature Breakdown](#5-core-concept--feature-breakdown)
+6. [Sub-Agents, Skills & Motion Frameworks](#6-sub-agents-skills--motion-frameworks)
+7. [API Reference](#7-api-reference)
+8. [Environment Variables (`.env`)](#8-environment-variables-env)
+9. [Project Directory Structure](#9-project-directory-structure)
+10. [Storage, Retention & Security Model](#10-storage-retention--security-model)
+11. [Testing & Verified Results](#11-testing--verified-results)
+12. [Troubleshooting & Hardware Notes](#12-troubleshooting--hardware-notes)
+13. [Documentation Index](#13-documentation-index)
+14. [Copyright, License & Ownership](#14-copyright-license--ownership)
+
+---
+
+## 1. What Clipper Studio Is
+
+Clipper Studio is a **web-based, local-first video editing and automation studio** built specifically to run on `http://127.0.0.1:4317` on your own computer. Unlike cloud-only video editors, your raw footage (up to **3 hours** per source file, up to **100 GB** disk-capped), projects, and exports stay on your local hard drive by default. Optional cloud APIs (Gemini, NVIDIA Parakeet, Google Drive, and deferred Meta Instagram Graph API) are called **only** when you configure credentials and trigger an action.
+
+**Primary design principles:**
+- **Local & private by default:** Bound strictly to loopback (`127.0.0.1`) with an `HttpOnly; SameSite=Strict` session cookie and strict `Host` / `Origin` / `Sec-Fetch-Site` enforcement.
+- **Stream-safe for long videos:** Handles 2–3 hour source files without loading entire videos into RAM — uses bounded FFmpeg passes, 30-second audio chunks, and lossless stream copying (`-c:v copy`) whenever re-encoding is unnecessary.
+- **Review-first exports:** Nothing downloads or publishes automatically. Every render stays inspectable before manual download or ZIP export.
+- **Modular & lazy-loaded:** Heavy workspaces (`Editor`, `Script to Video`, `Voice Studio`, `Motion Lab`, `Agents & QA`) are code-split so the main shell loads fast.
+
+---
+
+## 2. Quick Start & Execution Guide
+
+### Prerequisites
+- **Node.js `22.12+`** (tested on Node `v26.8.1`)
+- **npm** (included with Node.js)
+- **Desktop Chrome or Microsoft Edge** (for timeline WebCodecs/MediaBunny rendering and Playwright E2E)
+- **Python 3** *(optional)* — only needed for offline Vosk speech recognition, NVIDIA Riva client, `librosa`, `yt-dlp`, CPU procedural art, or WhisperX.
+
+### Clone & Install
 
 ```powershell
-cd C:\AndroidPro\clipper
+git clone https://github.com/saran-github232/clipper-tool.git
+cd clipper-tool
 npm install
+```
+
+*(If PowerShell blocks `npm.ps1`, use `npm.cmd` instead.)*
+
+### Run in Development Mode
+
+```powershell
 npm run dev
 ```
 
-Open **http://127.0.0.1:4317/**. Keep the terminal running. For a production build:
+Open **http://127.0.0.1:4317/** and keep the terminal running. In dev mode, Vite runs as Express middleware sharing the same HTTP server and WebSocket port (no port conflicts).
+
+### Production Build & Start
 
 ```powershell
 npm run build
 npm start
 ```
 
-Run these commands from the repository root (`clipper`). If PowerShell blocks `npm.ps1`, use `npm.cmd run dev`. If the port is occupied, use the already-running Clipper instance or stop that instance before starting another. To choose a different port:
+### Use a Custom Port
 
 ```powershell
-$env:PORT='4320'
+$env:PORT = '4320'
 npm run dev
 ```
 
-Use the exact `127.0.0.1` address printed in the terminal. The development WebSocket shares the app server, avoiding the old fixed-port conflict. Reload the page after restarting the server to renew the local session cookie.
+Always open the exact `127.0.0.1` address printed in the terminal, and reload the page after restarting the server to renew the local session cookie.
 
-If FFmpeg is missing after installation, npm may have blocked its install script. From `web`, run `node node_modules/ffmpeg-static/install.js`, then restart. `CLIPPER_FFMPEG` and `CLIPPER_FFPROBE` can point to existing binaries. An `ENOTFOUND registry.npmjs.org` install error indicates a network/DNS failure; retry after restoring registry access.
+### Optional Setup Scripts
 
-## Trim, merge, review and download
+| Command | Purpose |
+| :--- | :--- |
+| `npm run setup:speech` | Creates `.venv` and installs `vosk` (offline English/Hindi ASR) + `nvidia-riva-client` (hosted Parakeet). |
+| `npm run setup:media-ai` | Creates an isolated **`.venv-media`** (recommended: Python **3.11 or 3.12**) and installs `librosa`, `numpy`, `pillow`, and `yt-dlp`. Pass `-IncludeWhisperX` inside PowerShell to add `whisperx` + `openai-whisper`. |
+| `npm run typecheck` | Runs TypeScript checks (`tsc -p tsconfig.app.json --noEmit`). |
+| `npm test` | Runs all 40 Node unit/API/media/security tests. |
+| `npm run test:e2e` | Runs the Playwright Microsoft Edge browser E2E suite on isolated port `4322`. |
 
-1. Open **Batch clips**, then **Import footage**. Source videos may be up to **3 hours**. The byte limit is 100 GB or available source-storage capacity minus a 512 MB reserve, whichever is smaller.
-2. Play the source video. For a container or codec the browser cannot decode, choose **Create compatible playback preview**. This may take time for long footage. It creates an H.264/AAC preview; exports still read the original source.
-3. Choose **Trim ranges**, **Merge clips**, or **Auto split**.
-4. Enter start/end values as `HH:MM:SS` or `HH:MM:SS.mmm`. For example, `00:01:20` to `00:20:35`, or `01:02:30` to `02:01:20`. These ranges keep the selected footage. Use the play button beside a range to check it. **Mark start/end** uses the current player position for the last focused range.
-5. Add, remove or reorder ranges. Separate trims may be longer than three minutes. In **Merge clips**, each individual range is limited to three minutes. Two three-minute ranges produce one video of approximately six minutes, in the displayed order. Merging currently combines ranges from the same source.
-6. Add or generate timed captions, review their words and timestamps, then render.
-7. Choose **Review** on a finished result. Watch it, then explicitly choose **Download video**, **Video + captions (.zip)**, or **Save to Google Drive**. No browser download or Drive upload begins automatically.
-8. **Edit settings & render again** restores the ranges and captions for another render. **Discard** removes the render. It does not delete the source or previously downloaded files.
-
-In Review, use **Finished part** to switch between rendered clips, **Preview last 10 seconds** to check an ending, or **Edit this clip** to add text and emojis without leaving Review. **Change trim ranges** restores the source range separately. If an older preview file is missing, **Rebuild playable preview** creates a new precise-cut render from the original and opens it when ready. This requires the imported original to still be available and does not download anything automatically.
-
-MP4 downloads include burned-in captions when captions were supplied. The ZIP includes both the MP4 and editable SRT. Caption times are trimmed and rebased to each output, including the merged sequence. **Auto split** supports selecting an exact **From → To** window (with **Mark start**, **Mark end**, **Preview start**, **Preview last 10s**, and **Full video** controls) to skip opening titles/director names and end credits before splitting into 60, 90, 120, 150, or 180-second parts.
-
-## Edit a finished trim or merge
-
-1. Render your trim, auto-split part, or merged sequence and open **Review**.
-2. Choose **Edit this clip**, then **Add text or emoji**. Add titles such as “Part 1”, short captions, or paste emojis. Up to 20 layers can overlap.
-3. Set each layer's start/end in seconds on the **finished clip**, starting at zero. Adjust horizontal/vertical position, size, font, bold/italic style, color, and the dark readability background. Click **Choose emoji** to browse categories or search by name, then click an emoji to insert it at the text cursor. Color swatches offer quick choices; **Custom text color** supports other colors. Use multiple layers for timed captions.
-4. Scrub or play the video to preview placement and timing. Draft text settings survive closing and reopening the editor in the same browser tab.
-5. Choose **Render final clip**. Wait for the finished video to open in Review, then download or save to Drive explicitly. Nothing downloads automatically.
-
-The new render keeps the finished clip's dimensions and audio, including existing burned captions. Fonts, text colors, and color emojis are drawn by the same browser canvas routine used for the preview, then baked into H.264 video. The font selector offers eight local font families; missing fonts use the system fallback. No font download is required. The offline emoji picker contains all 3,781 fully-qualified entries in the Unicode Emoji 16.0 catalog, including skin-tone variants. Search and categories cover the full catalog; **Show more emojis** reveals additional results. Emoji appearance and support depend on installed system fonts. The catalog is lazy-loaded when the picker opens. Data source: [Unicode Emoji 16.0](https://unicode.org/Public/emoji/16.0/emoji-test.txt), distributed under the [Unicode license](src/data/UNICODE-LICENSE.txt). Overlay artwork is rasterized at up to 2560 pixels wide, then scaled to the video. Text added here is a visual layer, not an SRT cue; existing SRT sidecars are preserved. Keep text inside the preview frame to avoid clipping. Already burned captions cannot be removed here; change the original render settings to replace them.
-
-Edits render through the same queue with Pause/Resume in the results list. Each edit keeps its own temporary copy of the input so discarding its parent preview does not interrupt it. Temporary edits and inputs expire after 24 hours. Browser-tab drafts do not preserve expired media. Failed edits retain their draft for retry; final renders can receive additional layers, but previously baked layers are no longer individually editable in that final file.
-
-Merge joins now reset timestamps and trim audio padding before joining clips, instead of copying separately encoded AAC packets across boundaries. This adds a final encoding pass but avoids accumulated padding gaps. Rendering still takes time depending on clip length and hardware.
-
-## Video frame ratios and platform guide
-
-Use the **ratio menu beside the timeline preview controls**, or open **Settings → Aspect ratio**. Each choice shows width × height in pixels and a short use guide. Custom width and height remain available in timeline Settings. A ratio chosen before importing footage is retained.
-
-For a trimmed or merged result, open **Review → Edit this clip → Video frame ratio**. Choose **Fit entire video** to keep the whole image with black padding, or **Fill frame** to crop from the center. The preview shows that placement, and **Render final clip** produces the selected dimensions before you download. You can change only the frame, or add timed text and emojis as well. Frame settings are retained with the draft in the current browser tab. Crop mode can remove existing burned captions, so check the preview.
-
-| Ratio | Width × height | Starting use |
-| --- | --- | --- |
-| 16:9 | 1920 × 1080 | YouTube landscape, tutorials |
-| 9:16 | 1080 × 1920 | Instagram Reels, YouTube Shorts, Stories |
-| 1:1 (same as 9:9) | 1080 × 1080 | Square Instagram/Facebook feed layouts |
-| 4:5 | 1080 × 1350 | Portrait feed layouts |
-| 3:4 | 1080 × 1440 | Tall portrait compositions |
-| 4:3 | 1440 × 1080 | Classic footage and presentations |
-| 3:2 | 1620 × 1080 | Landscape photo-based videos |
-| 2:3 | 1080 × 1620 | Portrait photo-based videos |
-| 21:9 | 2520 × 1080 | Ultrawide compositions |
-| 1.91:1 | 1910 × 1000 | Wide social layouts |
-
-These are layout starting points, not a promise that every upload surface accepts every format. Ratio describes width relative to height, not duration. The timeline canvas controls export shape; check the export dialog for resolution scaling. Finished-clip presets export at the exact sizes above, which can upscale small sources without adding detail. Timeline clips can be moved/scaled individually; finished-clip Fill uses a center crop.
-
-Platform guidance was checked against [YouTube's aspect-ratio guide](https://support.google.com/youtube/answer/6375112), [YouTube's Shorts guide](https://support.google.com/youtube/answer/15424877), and [Meta's Reels guide](https://www.facebook.com/business/ads/facebook-instagram-reels-ads) on 19 October 2026. Check the destination's posting preview, especially for feed crops and video posts shown as Reels.
-
-## Quality
-
-| Mode | Behavior |
-| --- | --- |
-| Original copy | Copies compressed video/audio packets. No re-encoding, text overlays or resizing. Cuts follow keyframes and may not match requested times exactly. Not offered for merge. |
-| Precise cuts | H.264 CRF 16 with AAC audio up to 320 kbps. Supports precise trim ranges, bottom captions, scaling and merge. Uses original dimensions by default and never upscales. Re-encoding is not mathematically lossless. |
-
-The compatibility player is a separate preview, potentially at a lower resolution. It never replaces the source used for native exports. Original-size odd dimensions may round down by one pixel for H.264 compatibility. HDR sources detected by transfer metadata are rejected in precise mode to avoid silently treating them as SDR; use original copy. Full HDR/color-management support is not implemented.
-
-The full timeline editor is a separate browser renderer for effects, text and multitrack editing. Its export settings are separate from native trim/merge. **Save to my media library** is off by default. Three-hour effects-heavy browser rendering and production 4K/HDR workflows are not certified by the small regression fixtures.
-
-Timeline edits autosave. Use **Save project** before reloading or leaving, and wait for **All changes saved**. The editor warns if you try to close the page with unsaved changes.
-
-## Captions: NVIDIA Parakeet and Gemini
-
-Install the speech client once:
+If FFmpeg binaries are missing after `npm install` (e.g., blocked postinstall script), run:
 
 ```powershell
-npm run setup:speech
+node node_modules/ffmpeg-static/install.js
 ```
 
-This installs the Python Riva client in `web/.venv` and retains the offline speech dependencies. Python 3 must be installed. You can use `CLIPPER_PYTHON` to select another Python executable.
+---
 
-Enter API keys in **Cloud captions > API keys for this server session**, or copy `.env.example` to `.env` and fill it privately:
+## 3. System Architecture
 
-```dotenv
-GEMINI_API_KEY=your_key
-GEMINI_MODEL=gemini-2.5-flash
-NVIDIA_API_KEY=your_key
-NVIDIA_FUNCTION_ID=71203149-d3b7-4460-8231-1be2543a1fca
+Clipper Studio combines a **lightweight React/Vite SPA**, an **Express 5 loopback API server**, **FFmpeg native media workers**, **browser-side WebAssembly/MediaBunny editing**, and **optional Python AI sidecars**.
+
+```mermaid
+flowchart TB
+    subgraph UI["Frontend — React 18 + Vite 7 + Dark Editorial Theme"]
+        Home["Projects Home<br/>(Ctrl+K Palette + Job Drawer)"]
+        Editor["Multitrack Timeline Editor<br/>(Vendored Artcraft + Pro Tools)"]
+        Batch["Batch Clips<br/>(Trim / Merge / Auto Split From→To)"]
+        S2V["Script to Video<br/>(Storyboard + Scene Regen)"]
+        Voice["Voice Studio<br/>(1-50 Videos Batch)"]
+        Motion["Motion & Frames Lab<br/>(7 Templates + Hook Scorer)"]
+        Agents["Agents & QA<br/>(PART N + G0-G5 Gates)"]
+        Settings["Settings & Legal<br/>(Prefs, Cloud, Drive, IG)"]
+    end
+
+    subgraph API["Local Loopback Server — Node.js / Express 5 (127.0.0.1:4317)"]
+        Guard["Security Middleware<br/>(Host, Origin, Sec-Fetch-Site,<br/>HttpOnly Session Cookie)"]
+        CoreAPI["Media / Projects / Jobs API<br/>(server/index.mjs)"]
+        A1["Agent 1: Video Analyst<br/>(analyst.mjs + hook-scorer.mjs)"]
+        A2["Agent 2: Render & Publish<br/>(render-part.mjs + publisher.mjs)"]
+        QA["G0-G5 QA Gatekeeper<br/>(qa-gates.mjs)"]
+        S2VS["Script-to-Video Service<br/>(script-to-video.mjs)"]
+        VS["Voice Studio Service<br/>(voice-studio.mjs)"]
+        MC["Motion Capture & Compositor<br/>(motion-capture.mjs + compositor.mjs)"]
+        Sec["Security Layer<br/>(AES-256-GCM Vault +<br/>Append-Only Audit Log)"]
+    end
+
+    subgraph Engine["Media & AI Engines"]
+        FF["FFmpeg / FFprobe<br/>(Native Encoding, -c:v copy, loudnorm)"]
+        PW["Playwright Chromium/Edge<br/>(Deterministic HTML/CSS Frame Capture)"]
+        PY["Optional Python Sidecars<br/>(Vosk, Riva, librosa, Pillow, yt-dlp)"]
+        Cloud["Optional Cloud APIs<br/>(Gemini, NVIDIA Parakeet, Google Drive,<br/>Deferred Meta Graph API)"]
+    end
+
+    subgraph Store["Local Disk Storage"]
+        Data[".clipper-data/<br/>media, projects, jobs, pipelines,<br/>audit/events.jsonl, vault"]
+        Tmp["OS Temp: clipper-previews/<br/>24h auto-expiring renders & proxies"]
+    end
+
+    UI -->|"/api/* (cookie auth)"| Guard --> CoreAPI
+    CoreAPI --> A1 & A2 & QA & S2VS & VS & MC & Sec
+    A1 & A2 & S2VS & VS & MC --> FF
+    MC --> PW
+    A1 & CoreAPI --> PY
+    A1 & S2VS & A2 --> Cloud
+    CoreAPI & Sec --> Data
+    FF --> Tmp
 ```
 
-Restart after changing `.env`. Do not use a `VITE_` prefix for secrets. Session-entered keys stay in server memory until restart; they are not returned by the settings endpoint or stored in browser storage.
+### Request & Render Flow
+1. **Browser → Local Server:** Every `/api/*` request must originate from `127.0.0.1` (or `localhost` for HTTPS OAuth), match `Origin`, pass `Sec-Fetch-Site`, and present the server-issued `clipper_session` cookie.
+2. **Atomic Persistence:** All JSON state (`projects`, `media`, `jobs`, `pipelines`, `script-projects`, `voice-batches`) is written via [server/atomic-save.mjs](file:///c:/AndroidPro/clipper/server/atomic-save.mjs), which writes to a temp file and retries Windows `EPERM`/`EACCES`/`EBUSY` locks with exponential backoff so a crash or antivirus scan never corrupts saved state.
+3. **Bounded Disk Execution:** Heavy renders write to OS temporary storage (`clipper-previews/`), check for **≥ 512 MB free space** on both the data and preview drives, and auto-expire native job previews and playback proxies after **24 hours**.
 
-The NVIDIA integration targets **parakeet-1.1b-rnnt-multilingual-asr**, using the hosted Riva gRPC endpoint and real word timestamps. Gemini requests structured timed cues. Audio is extracted in 30-second chunks, so a three-hour source does not have to be loaded into RAM or sent in one request. Chunk boundaries and recognition errors can affect timing and words; review the SRT before export.
+---
 
-Choose the preferred provider, then **Generate captions**. Completed captions populate the editable SRT field automatically. If a provider returns quota/rate-limit or transient server errors, the other configured provider is tried. Invalid credentials and configuration errors are shown instead of silently switching. If both providers fail, the task stops with an error. Provider accounts, language support and quotas remain external requirements. Cloud recognition sends audio to those providers only when you request it.
+## 4. Frameworks, Libraries & Tech Stack
 
-Offline English/Hindi recognition remains available under **Offline speech recognition**. Download its language model once before using it. SRT import and manual editing work without any API keys.
+### Frontend
+| Package / Tech | Purpose |
+| :--- | :--- |
+| **React 18** + **TypeScript** | Component UI with lazy-loaded studio routes and `npm run typecheck`. |
+| **Vite 7** + `vite-plugin-wasm` | Dev middleware, ESNext production bundling, WASM loading, and manual Rollup chunk splitting (`react-vendor`, `app-shared`, `editor-vendor`, lazy route chunks). |
+| **React Router DOM 7** | Client-side navigation (`/`, `/batch`, `/agents`, `/script-to-video`, `/voice-studio`, `/motion-lab`, `/photo`, `/settings`, `/edit/:id`). |
+| **Tailwind CSS 4** + Custom Design Tokens (`src/theme.css`) | Dark Editorial Creative Studio theme (obsidian/graphite surfaces, electric-emerald accents, tabular numerals, `prefers-reduced-motion` support). |
+| **GSAP (`gsap`)** & **Framer Motion** | Smooth UI choreography and deterministic, seekable animation timelines for motion templates. |
+| **Lucide React** & **Hugeicons** | Clean vector iconography. |
+| **Zustand**, **Radix UI**, **react-resizable-panels**, **react-window** | State management and UI primitives powering the vendored Artcraft timeline editor. |
 
-## Google Drive
+### Backend & Media
+| Package / Tech | Purpose |
+| :--- | :--- |
+| **Node.js 22+** (ESM `.mjs`) & **Express 5** | Local HTTP/HTTPS API server, streaming uploads, byte-range media playback, and Vite dev integration. |
+| **FFmpeg / FFprobe** (`ffmpeg-static`, `ffprobe-static`) | Demux/probe, H.264/AAC precise cuts, lossless `-c:v copy` packet/voice muxing, burned SRT subtitles, `drawtext` `PART N` badges, blurred backdrops, `loudnorm` (`-14 LUFS`), Ken Burns `zoompan`, and alpha compositing. |
+| **MediaBunny** (`MPL-2.0`) & **OpenCut WASM** (`MIT`) | Browser-side timeline rendering and precise media-time math inside the vendored Artcraft editor. |
+| **Archiver 8** | Streaming ZIP creation (MP4 + SRT bundles and 1–50 video Voice Studio batch downloads). |
+| **Playwright** | Headless Microsoft Edge / Chromium for both deterministic HTML→MP4 motion frame capture and E2E testing. |
+| **SoundTouchJS** | Pitch-preserving playback speed changes (`0.25×`–`4×`) in the timeline editor. |
 
-A shared folder link alone cannot authorize uploads. Create a Google Cloud OAuth **Web application**, enable the Drive API, configure its consent screen/test users, and register this exact redirect URI:
+### Optional Python & Cloud Integrations
+| Tool / API | Role |
+| :--- | :--- |
+| **NVIDIA Parakeet RNNT Multilingual** (`nvidia-riva-client` gRPC) | Hosted speech-to-text with real word timestamps (30 s audio chunks). |
+| **Google Gemini API** (`gemini-2.5-flash`, `gemini-2.5-flash-image`, `gemini-omni-1.2-flash`) | Audio transcription fallback, Agent 1 video analysis/classification, Script-to-Video storyboard planning, and scene image generation. |
+| **Vosk** (`vosk==0.3.45`) | Fully offline English (`en`) and Hindi (`hi`) speech recognition (~40 MB models). |
+| **WhisperX / OpenAI Whisper** *(optional `.venv-media`)* | Word-level phoneme alignment and speaker diarization on Python 3.11/3.12. |
+| **`librosa`** *(optional `.venv-media`)* | Beat/BPM tracking, energy peaks, and silence detection (`server/audio-intel.py`). |
+| **`yt-dlp`** *(optional)* | SSRF-guarded, rights-gated HTTPS URL media import (`server/url-import.mjs`). |
+| **`Pillow` + `NumPy`** *(optional `.venv-media`)* | Zero-GPU CPU procedural illustration generator (`server/procedural-art.py`). |
+| **`VoiceStudio` / `ACE-Music-V1-Flash`** *(optional external)* | Local neural voice cloning/dubbing endpoint (`VOICESTUDIO_URL`) and local text-to-music bed generation (`ACE_MUSIC_URL`). |
+
+---
+
+## 5. Core Concept & Feature Breakdown
+
+### 5.1 Projects & Multitrack Timeline Editor (`/`, `/edit/:id`)
+- Powered by the vendored **Artcraft** video editor (`vendor/artcraft-video-editor`, MIT/Apache-2.0) wired to Clipper's local disk adapters and range-backed media streaming.
+- **Pro Tools panel** ([src/pro-tools.tsx](file:///c:/AndroidPro/clipper/src/pro-tools.tsx)): one-click keyframed motion presets (video fade in/out, slow zoom, slide-up entrance, audio fade in/out), fit/fill framing, `0.25×–4×` speed with pitch preservation, gain/mute, and editable title cards / lower thirds.
+- Explicit **Save project** flushing with unsaved-changes warnings.
+
+### 5.2 Batch Clips — Trim, Merge & Exact `From → To` Auto Split (`/batch`)
+- Supports source videos up to **3 hours** (up to 100 GB or free disk minus 512 MB).
+- Optional **H.264/AAC compatibility playback proxy** for browser-unfriendly containers (like MKV); native exports always read the original source.
+- Three workflows:
+  1. **Trim ranges:** Choose multiple exact `HH:MM:SS.mmm` ranges — each becomes its own video.
+  2. **Merge clips:** Combine 2+ ranges (up to 3 min each) into one continuous video with normalized timestamps and trimmed audio padding.
+  3. **Auto split (with exact `From → To` window):** Skip opening movie titles/director names and end credits! Enter **From** and **To** timestamps (or click **Mark start** / **Mark end** directly from the player), verify them with **Preview start** / **Preview last 10s**, reset with **Full video**, see the live clip count estimate, and split into `1`, `1.5`, `2`, `2.5`, or `3`-minute parts. Works in both **Precise cuts** and **Original copy** modes.
+- **Quality modes:**
+  - **Precise cuts:** H.264 CRF 16, AAC up to 320 kbps, supports burned SRT subtitles, rebased SRT sidecars, and scaling (`original`, `720p`, `1080p`, `4K`, never upscaling).
+  - **Original copy:** Stream-copies compressed packets (`-c copy`) with keyframe cuts — ultra-fast and preserves original quality (no overlays/resizing).
+- **Review & Download:** Inspect every clip in a modal, switch parts, jump to last 10 seconds, edit finished clips, rebuild missing legacy previews, or explicitly download **MP4**, **SRT**, or **MP4 + SRT (`.zip`)**.
+
+### 5.3 Finished-Clip Overlay & Aspect Ratio Editor
+From **Batch clips → Review → Edit this clip**:
+- Add up to **20 timed text/emoji layers** with 8 local fonts, bold/italic, color swatches, custom color picker, dark readability box, and a lazy-loaded offline **Unicode Emoji 16.0** catalog (**3,781** entries, [src/data/emojis.json](file:///c:/AndroidPro/clipper/src/data/emojis.json)).
+- Re-frame to **10 aspect-ratio presets** ([shared/frame-presets.mjs](file:///c:/AndroidPro/clipper/shared/frame-presets.mjs)) using **Fit** (letterbox/pillarbox) or **Fill** (center crop):
+
+| Ratio | Pixels | Typical Starting Use |
+| :--- | :--- | :--- |
+| `16:9` | `1920 × 1080` | YouTube landscape, tutorials |
+| `9:16` | `1080 × 1920` | Instagram Reels, YouTube Shorts, Stories |
+| `1:1` (`9:9`) | `1080 × 1080` | Square social feed posts |
+| `4:5` | `1080 × 1350` | Portrait feed posts |
+| `3:4` | `1080 × 1440` | Tall portrait compositions |
+| `4:3` | `1440 × 1080` | Classic footage & presentations |
+| `3:2` | `1620 × 1080` | Landscape photo layouts |
+| `2:3` | `1080 × 1620` | Portrait photo layouts |
+| `21:9` | `2520 × 1080` | Ultrawide compositions |
+| `1.91:1` | `1910 × 1000` | Wide social layouts |
+
+### 5.4 Two-Agent Automation & `G0–G5` QA (`/agents`)
+- **Agent 1 — Video Analyst & Series Planner** ([server/agents/analyst.mjs](file:///c:/AndroidPro/clipper/server/agents/analyst.mjs)): Samples bounded low-res keyframes and transcript excerpts from up to 3-hour videos, detects video type (`movie`, `podcast`, `broadcast`, `tutorial`, `interview`, `vlog`, `sports`, `gaming`, `documentary`, `event`, `other`), summarizes context, and writes grounded sequential captions + hashtags (falls back to local heuristic analysis if no Gemini key is set).
+- **Windowed `PART N` Above-Frame Renderer** ([server/agents/render-part.mjs](file:///c:/AndroidPro/clipper/server/agents/render-part.mjs)): Select any `From → To` window and clip duration (`1:00`, `1:30`, `2:00`, `2:30`, `3:00`, or custom `15–900 s`), optional ±5 s sentence-boundary snap, remainder handling (`keep`, `merge_prev`, `drop`), `9:16` Fit/Fill, solid black or blurred backdrop, **`PART 1` / `PART 2` / `PART 3`…** badge positioned cleanly **above the video frame**, optional series title & `Next: Part N+1` footer, burned SRT captions, and `-14 LUFS` loudness normalization.
+- **Agent 2 — Render & Publisher** ([server/agents/publisher.mjs](file:///c:/AndroidPro/clipper/server/agents/publisher.mjs)): Validates Reels specs (`H.264`, `yuv420p`, `AAC 48 kHz`, closed GOP, `+faststart`, `≤ 300 MB`), enforces SHA-256 idempotency, defaults to **Dry-Run** / **Review-First**, and logs every step to the append-only audit log.
+- **`G0–G5` Automated QA Gatekeeper** ([server/agents/qa-gates.mjs](file:///c:/AndroidPro/clipper/server/agents/qa-gates.mjs)):
+  - **G0 (Integrity):** Non-zero file, decodable streams, duration match.
+  - **G1 (Spec):** Resolution, codec, pixel format, FPS, size limit.
+  - **G2 (Audio):** Audio stream present and valid codec.
+  - **G3 (Safe Zone):** Header clears video frame / UI chrome.
+  - **G4 (Pacing):** Duration within valid bounds.
+  - **G5 (Captions):** SRT valid, no overlaps, no cues past video end.
+
+### 5.5 Script to Video Studio — Google Flow–Style (`/script-to-video`)
+- Paste any script or topic prompt.
+- Uses `gemini-2.5-flash` to plan ordered storyboard scenes (title, narration, visual prompt, duration, camera motion), `gemini-2.5-flash-image` for scene stills, and **automatically falls back to local HyperFrames/GSAP motion-graphic scenes** whenever offline or without an API key.
+- Edit any scene inline, **regenerate a single scene**, choose Ken Burns camera motion (`zoom-in`, `zoom-out`, `pan-left`, `pan-right`), assemble **Final MP4 + SRT**, and view its `G0–G5` QA score.
+
+### 5.6 Voice Studio — Batch Voice Changer for 1–50 Videos (`/voice-studio`)
+- Upload or select **1 to 50 videos** at once.
+- Keeps every video frame **100% identical** using **lossless `-c:v copy`** (ultra-fast batch processing with zero visual quality loss!).
+- Includes 6 built-in FFmpeg formant/pitch presets (`Deep Narrator`, `Warm Radio Host`, `Crisp Studio Host`, `Bright Creator`, `Soft Documentary`, `Sci-Fi Synthetic`) + custom pitch multiplier (`0.65–1.50`), plus a pluggable local HTTP hook for **`debpalash/VoiceStudio`** (`VOICESTUDIO_URL`).
+- Mandatory **voice ownership/consent checkbox**, embedded `comment=ai_voice_replaced:true` metadata, audit log tracking, per-video audio preview, retry failed items, and **Download All as ZIP**.
+
+### 5.7 Motion & Frames Lab (`/motion-lab`)
+- Preview **7 distilled motion & visual grammars** (`minimal-part-header`, `editorial-vox`, `cinetic-dark`, `bang-kinetic`, `watercolor-brush`, `bauhaus-grid`, `ink-wash`) implemented in [shared/motion-templates/templates.mjs](file:///c:/AndroidPro/clipper/shared/motion-templates/templates.mjs).
+- **Opening Hook Scorer** ([server/agents/hook-scorer.mjs](file:///c:/AndroidPro/clipper/server/agents/hook-scorer.mjs)): scores your first 3-second line (`0–100`) with concrete rewrite tips.
+- **Trained Sub-Agent Registry** ([server/agents/registry.mjs](file:///c:/AndroidPro/clipper/server/agents/registry.mjs)): inspect all 5 sub-agents and their `SKILL.md` rules right in the browser.
+
+### 5.8 Photo Studio, Cloud Captions, Drive & Deferred Instagram
+- **Photo Studio (`/photo`):** Client-side canvas adjustments (brightness, contrast, saturation, rotate, flip, text overlay) with original-resolution PNG export.
+- **Captions:** NVIDIA Parakeet (word timestamps), Gemini structured cues (automatic fallback on 429/5xx), offline Vosk (`en`/`hi`), or manual SRT import.
+- **Google Drive:** OAuth 2.0 resumable streaming upload of MP4 + SRT to any folder link you have edit access to.
+- **Instagram Publishing:** Implemented behind an **Optional · Connect later** badge in Settings using the official Meta Graph API (Facebook Login for Business + resumable `rupload.facebook.com` upload, AES-256-GCM vault). Deferred by default while manual export remains primary.
+
+### 5.9 Global UX Utilities
+- **`Ctrl+K` Command Palette** ([src/components/command-palette.tsx](file:///c:/AndroidPro/clipper/src/components/command-palette.tsx)): jump instantaneously to any studio.
+- **Global Job Queue Drawer** ([src/components/job-drawer.tsx](file:///c:/AndroidPro/clipper/src/components/job-drawer.tsx)): live unified activity feed across Batch Clips, Agent Pipelines, Script to Video, and Voice Studio batches.
+
+---
+
+## 6. Sub-Agents, Skills & Motion Frameworks
+
+Each sub-agent loads its rules from an inspectable `SKILL.md` manifest (`server/agents/skills/<agent-id>/SKILL.md`, following the `anthropics/skills` format):
+
+| Sub-Agent | Manifest | Distilled From |
+| :--- | :--- | :--- |
+| **Video Analyst & Hook Agent** | `server/agents/skills/video-analyst-hook/SKILL.md` | `youtube-agent-skill`, `analyzer-skill`, `librosa` |
+| **Motion & Frame Director Agent** | `server/agents/skills/motion-frame-director/SKILL.md` | `gsap-skills`, `hyperframes`, `bang-motion`, `cinetic`, `huashu-art-motion`, `p5.brush`, `claude-drawing-skill`, `reanimate` |
+| **Script-to-Video Producer Agent** | `server/agents/skills/script-to-video-producer/SKILL.md` | `OpenMontage`, `vox-explainer-skill`, `ACE-Music-V1-Flash` |
+| **Batch Voice Engineer Agent** | `server/agents/skills/batch-voice-engineer/SKILL.md` | `VoiceStudio`, `whisperX`, `OpenWhisper`, `openai/whisper` |
+| **QA Gatekeeper Agent (G0–G5)** | `server/agents/skills/qa-gatekeeper/SKILL.md` | `motionmaxxing` |
+
+*How frames & motion attach during rendering:* HTML/CSS/JS templates (`shared/motion-templates/templates.mjs`) expose a deterministic `__clipperSeek(t)` hook. `server/render/motion-capture.mjs` seeks frame-by-frame inside headless Playwright/Chromium (zero jitter even on slower laptops), encodes transparent WebM/MP4, and `server/render/compositor.mjs` overlays it onto the source video with FFmpeg + ducked music + `-14 LUFS` normalization.
+
+*Out-of-scope repos intentionally excluded:* `ethanplusai/sellbird` (B2B cold-email outreach) and `Jakeschincariol/day-trader-skill` (stock day trading). `public-apis/public-apis` is kept as a reference catalog only.
+
+---
+
+## 7. API Reference
+
+All `/api/*` routes require loopback `Host`, matching `Origin`, and the `clipper_session` cookie.
+
+| Area | Endpoints |
+| :--- | :--- |
+| **System** | `GET /api/status`, `GET /api/audit` (`?format=csv` supported) |
+| **Media** | `GET /api/media`, `POST /api/media`, `GET /api/media/:id`, `GET /api/media/:id/content`, `POST /api/media/:id/preview`, `GET /api/media/:id/preview`, `POST /api/media/import-url` |
+| **Projects** | `GET /api/projects`, `GET /api/projects/:id`, `PUT /api/projects/:id`, `DELETE /api/projects/:id` |
+| **Batch Jobs** | `GET /api/jobs`, `POST /api/jobs` (supports `from`/`to` on Auto Split), `POST /api/jobs/:id/edit`, `POST /api/jobs/:id/pause`, `POST /api/jobs/:id/resume`, `GET /api/jobs/:id/files/:name`, `GET /api/jobs/:id/bundle/:name`, `DELETE /api/jobs/:id` |
+| **Speech** | `GET /api/speech`, `POST /api/speech/install`, `POST /api/speech/transcribe`, `POST /api/speech/cancel`, `GET /api/speech/:id/transcript` |
+| **Cloud Captions** | `GET /api/cloud-speech`, `POST /api/cloud-speech/settings`, `POST /api/cloud-speech/transcribe`, `POST /api/cloud-speech/cancel` |
+| **Two-Agent Pipelines** | `GET /api/agents/pipelines`, `POST /api/agents/pipelines`, `GET /api/agents/pipelines/:id`, `PATCH /api/agents/pipelines/:id/analysis`, `PATCH /api/agents/pipelines/:id/parts/:part`, `POST /api/agents/pipelines/:id/approve`, `POST /api/agents/pipelines/:id/pause`, `POST /api/agents/pipelines/:id/resume`, `GET /api/agents/pipelines/:id/files/:name`, `DELETE /api/agents/pipelines/:id` |
+| **Registry & Hooks** | `GET /api/agents/registry`, `POST /api/agents/score-hook`, `GET /api/motion-templates` |
+| **Script to Video** | `GET /api/script-to-video/projects`, `POST /api/script-to-video/projects`, `GET /api/script-to-video/projects/:id`, `PATCH /api/script-to-video/projects/:id/scenes/:sceneId`, `POST /api/script-to-video/projects/:id/scenes/:sceneId/generate`, `POST /api/script-to-video/projects/:id/render`, `GET /api/script-to-video/projects/:id/files/:name`, `DELETE /api/script-to-video/projects/:id` |
+| **Voice Studio** | `GET /api/voice-studio/presets`, `GET /api/voice-studio/batches`, `POST /api/voice-studio/batches`, `GET /api/voice-studio/batches/:id`, `POST /api/voice-studio/batches/:id/pause`, `POST /api/voice-studio/batches/:id/resume`, `GET /api/voice-studio/batches/:id/files/:name`, `GET /api/voice-studio/batches/:id/bundle`, `DELETE /api/voice-studio/batches/:id` |
+| **Google Drive** | `GET /api/drive`, `POST /api/drive/connect`, `GET /oauth/drive/callback`, `POST /api/drive/disconnect`, `POST /api/jobs/:id/drive` |
+| **Instagram (Deferred)** | `GET /api/instagram`, `GET /api/instagram/quota`, `POST /api/instagram/connect`, `GET /oauth/instagram/callback`, `POST /api/instagram/refresh`, `POST /api/instagram/disconnect` |
+
+---
+
+## 8. Environment Variables (`.env`)
+
+Copy `.env.example` to `.env` and fill in only the services you use. **Never prefix secrets with `VITE_`.** Restart after editing `.env`.
+
+| Variable | Required? | Description |
+| :--- | :--- | :--- |
+| `PORT` | No (`4317`) | HTTP/HTTPS loopback port. |
+| `CLIPPER_DATA_DIR` | No (`.clipper-data`) | Where imported media, projects, jobs, pipelines, and audit logs live. |
+| `CLIPPER_PREVIEW_DIR` | No (OS temp) | Temporary folder for 24h auto-expiring renders & playback proxies. |
+| `CLIPPER_FFMPEG` / `CLIPPER_FFPROBE` | No | Custom FFmpeg/FFprobe binary paths (defaults to bundled static packages). |
+| `CLIPPER_PYTHON` | No (`.venv`) | Python executable for Vosk / NVIDIA Riva. |
+| `CLIPPER_MEDIA_PYTHON` | No | Optional Python 3.11/3.12 `.venv-media` executable. |
+| `CLIPPER_YTDLP` | No (`yt-dlp`) | Path to `yt-dlp` binary for URL import. |
+| `GEMINI_API_KEY` | Optional | Enables Gemini captions, Agent 1 analysis, and Script-to-Video AI generation. |
+| `GEMINI_MODEL` | No (`gemini-2.5-flash`) | Storyboard/analysis/ASR text model (validated via strict allowlist). |
+| `GEMINI_IMAGE_MODEL` | No (`gemini-2.5-flash-image`) | Scene still generation model for Script to Video. |
+| `GEMINI_VIDEO_MODEL` | No (`gemini-omni-1.2-flash`) | Optional AI short video model ID. |
+| `NVIDIA_API_KEY` / `NVIDIA_FUNCTION_ID` | Optional | Enables hosted NVIDIA Parakeet RNNT Multilingual ASR. |
+| `VOICESTUDIO_URL` / `VOICESTUDIO_API_KEY` | Optional | Connects to a local `debpalash/VoiceStudio` instance for neural voice cloning. |
+| `ACE_MUSIC_URL` | Optional | Optional local music generation endpoint. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional | Enables Google Drive OAuth uploads (`http://127.0.0.1:4317/oauth/drive/callback`). |
+| `META_APP_ID` / `META_APP_SECRET` / `META_GRAPH_VERSION` / `INSTAGRAM_REDIRECT_URI` | Optional (Deferred) | Enables future Meta Graph API Instagram Reels publishing (requires HTTPS redirect URI). |
+| `CLIPPER_VAULT_KEY` | Optional | 64-char hex (32-byte) key enabling AES-256-GCM encrypted token persistence on disk. |
+| `CLIPPER_TLS_CERT` / `CLIPPER_TLS_KEY` | Optional | Local HTTPS certificate/key paths (e.g., `mkcert`) for OAuth callbacks. |
+
+---
+
+## 9. Project Directory Structure
 
 ```text
-http://127.0.0.1:4317/oauth/drive/callback
+clipper-tool/
+├── index.html                    # SPA entry
+├── package.json                  # Scripts, dependencies, MIT license metadata
+├── vite.config.ts                # Vite + WASM + manual Rollup chunk splitting
+├── playwright.config.ts          # Edge E2E config (isolated port 4322)
+├── tsconfig.app.json             # App typecheck config
+├── .env.example                  # Environment variable template
+├── LICENSE                       # MIT License — Copyright (c) 2026 GenZ Labs
+├── THIRD_PARTY_NOTICES.md        # Upstream & dependency license inventory
+├── AUDIT.md                      # Codebase audit & remediation log
+├── SECURITY_AUDIT.md             # Security controls & npm audit record
+├── VALIDATION.md                 # Historical verification log
+├── scripts/
+│   ├── setup-speech.ps1          # Installs .venv (Vosk + NVIDIA Riva)
+│   └── setup-media-ai.ps1        # Installs .venv-media (librosa, Pillow, yt-dlp, optional WhisperX)
+├── shared/
+│   ├── frame-presets.mjs         # 10 video aspect-ratio presets
+│   └── motion-templates/
+│       └── templates.mjs         # 7 distilled HTML/CSS/JS motion grammars
+├── server/
+│   ├── start.mjs                 # Loads .env and starts server
+│   ├── index.mjs                 # Express 5 API, security middleware, batch pump, expiry
+│   ├── media.mjs                 # FFmpeg/FFprobe helpers, planWindowedClips, SRT, Reels spec checks
+│   ├── clip-edit.mjs             # Finished-clip overlay & re-framing renderer
+│   ├── atomic-save.mjs           # Crash-safe JSON writer with Windows lock retries
+│   ├── speech.mjs / speech.py    # Offline Vosk ASR worker
+│   ├── cloud-speech.mjs          # NVIDIA Parakeet + Gemini chunked ASR with fallback
+│   ├── nvidia-speech.py          # Riva gRPC client with word timestamps
+│   ├── drive.mjs                 # Google Drive OAuth + resumable upload
+│   ├── instagram.mjs             # Deferred Meta Graph API OAuth + resumable Reels upload
+│   ├── url-import.mjs            # SSRF-guarded, rights-gated yt-dlp URL import
+│   ├── audio-intel.py            # Optional librosa BPM/beat/energy/silence worker
+│   ├── procedural-art.py         # Optional CPU Pillow/NumPy scene generator
+│   ├── render/
+│   │   ├── motion-capture.mjs    # Deterministic Playwright frame capture -> MP4/WebM
+│   │   └── compositor.mjs        # FFmpeg alpha overlay compositor + music ducking + Ken Burns
+│   ├── security/
+│   │   ├── vault.mjs             # AES-256-GCM encrypted token vault + redactSecrets()
+│   │   └── audit-log.mjs         # Append-only secret-redacted JSONL audit log + CSV export
+│   └── agents/
+│       ├── analyst.mjs           # Agent 1: Video Analyst & Series Planner
+│       ├── render-part.mjs       # PART N above-frame Reels encoder
+│       ├── publisher.mjs         # Agent 2: Reels spec, quota, idempotency & publish
+│       ├── orchestrator.mjs      # Persistent pipeline state machine
+│       ├── qa-gates.mjs          # Automated G0-G5 quality gates
+│       ├── hook-scorer.mjs       # 3-second opening hook scorer
+│       ├── script-to-video.mjs   # Storyboard planner + Gemini/motion generator + assembler
+│       ├── voice-studio.mjs      # 1-50 batch voice changer (-c:v copy + ZIP)
+│       ├── registry.mjs          # Sub-agent registry reading SKILL.md manifests
+│       └── skills/*/SKILL.md     # 5 distilled agent skill manifests
+├── src/
+│   ├── main.tsx                  # Shell, grouped sidebar, Ctrl+K, queue drawer, lazy routes
+│   ├── api.ts                    # Fetch, JSON, upload & toast helpers
+│   ├── theme.css                 # Dark Editorial Creative Studio design system
+│   ├── styles.css                # Component & layout styles
+│   ├── components/               # command-palette.tsx, job-drawer.tsx
+│   ├── batch.tsx                 # Trim, merge, exact From/To auto-split, review & download
+│   ├── clip-editor.tsx           # Finished-clip text/emoji/ratio editor
+│   ├── text-style-controls.tsx   # Fonts, colors & offline Unicode Emoji 16.0 picker
+│   ├── frame-picker.tsx          # Aspect-ratio selector & platform guide
+│   ├── script-to-video.tsx       # Google Flow-style Script-to-Video UI
+│   ├── voice-studio.tsx          # 1-50 batch Voice Studio UI
+│   ├── motion-lab.tsx            # Motion templates, hook scorer & sub-agent viewer
+│   ├── agents.tsx                # Two-Agent pipelines, PART N previews, G0-G5 QA & audit log
+│   ├── instagram.tsx             # Deferred Instagram connection card
+│   ├── photo.tsx                 # Client-side Photo Studio
+│   ├── cloud.tsx / speech.tsx    # Cloud & offline caption controls + Drive upload UI
+│   ├── settings.tsx / legal.tsx  # Preferences, cloud session keys, legal & notices
+│   ├── pro-tools.tsx / pro-presets.ts # Timeline Pro Tools presets
+│   ├── adapters.ts / editor-route.tsx # Vendored Artcraft editor integration
+│   └── data/                     # Offline Unicode Emoji 16.0 catalog (3,781 entries)
+├── vendor/
+│   └── artcraft-video-editor/    # Vendored Artcraft timeline editor (MIT/Apache-2.0)
+└── tests/
+    ├── *.test.mjs                # 40 Node unit/API/media/security tests
+    └── e2e/*.spec.ts             # Playwright Microsoft Edge E2E suites
 ```
 
-Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `web/.env`, then restart. Use the matching port in the redirect URI if you change `PORT`.
+---
 
-In a rendered preview, expand **Save to Google Drive**, connect your Google account, complete consent, return to Clipper and press **Refresh connection**. Paste a **folder** link, then choose **Upload video + captions**. The connected account must be allowed to add files to that folder. The app requests the Drive OAuth scope because arbitrary existing folder links need access beyond app-created files. This is an explicit Google consent step; the app does not change folder sharing permissions.
+## 10. Storage, Retention & Security Model
 
-Video and SRT are uploaded separately using streaming/resumable-upload sessions. Tokens are held in server memory; reconnect after a restart. If an upload fails partway through, check Drive before retrying because a previous file may already exist. Automatic upload-resume across process restarts is not implemented.
+- **Data folder (`.clipper-data/`):** Imported originals, saved projects, jobs, pipelines, script projects, voice batches, encrypted vault, and append-only audit log (`audit/events.jsonl`). Excluded from Git.
+- **Temporary preview folder (OS temp `clipper-previews/`):** Rendered preview clips and H.264 compatibility proxies. Auto-deleted after **24 hours** while the server runs.
+- **Security controls summary** (full report in [SECURITY_AUDIT.md](SECURITY_AUDIT.md)):
+  - Strict loopback binding (`127.0.0.1`), `Host` / `Origin` / `Sec-Fetch-Site` enforcement, `HttpOnly; SameSite=Strict` session cookie, `nosniff`, `DENY`, `no-referrer`.
+  - Optional **AES-256-GCM** encrypted token vault (`CLIPPER_VAULT_KEY`) and automatic secret redaction across logs/errors/audit entries.
+  - **SSRF allowlists** for Meta outbound hosts (`graph.facebook.com`, `rupload.facebook.com`, `graph.instagram.com`) and `yt-dlp` imports (`https://` only, private/loopback IPs blocked).
+  - **HTML escaping** in motion templates rendered via Playwright.
+  - **Mandatory consent/rights gates** before URL downloads, voice changes (`ai_voice_replaced: true`), or external auto-publishing.
+  - **SHA-256 idempotency** preventing duplicate Reels posts on retries/restarts.
+  - **`npm audit --omit=dev`:** **0 high / 0 critical** advisories remain (3 moderate transitive advisories remain in `archiver@8`'s upstream `readdir-glob`/`minimatch` chain).
 
-References: [NVIDIA hosted Parakeet API](https://build.nvidia.com/nvidia/parakeet-1_1b-rnnt-multilingual-asr/api), [Gemini audio documentation](https://ai.google.dev/gemini-api/docs/audio), [Drive upload documentation](https://developers.google.com/workspace/drive/api/guides/manage-uploads).
+---
 
-## Timeline Pro tools
+## 11. Testing & Verified Results
 
-Open **Pro tools** beside Save project in the timeline editor. Select a clip using the panel dropdown or the timeline.
+Latest verified checks (27 December 2026):
+- **`npm run typecheck`:** Passed (**0 errors**).
+- **`npm test`:** **40 / 40 passed** — covers windowed clipping, exact `From/To`, SRT rebasing, packet-exact copy exports, `PART 1` above-frame pixel rendering, `G0–G5` QA gates, lossless `-c:v copy` voice transformation, AES-256-GCM vault tamper rejection, SSRF guards, secret redaction, CSRF protection, and mocked resumable Reels upload + idempotency.
+- **`npm run build`:** Passed — lightweight lazy chunks (`motion-lab`: `3.81 KB`, `voice-studio`: `7.20 KB`, `script-to-video`: `7.46 KB`, `editor-route`: `11.44 KB`, `agents`: `16.21 KB`).
+- **Playwright Edge E2E:**
+  - `tests/e2e/agents.spec.ts`: **2 / 2 passed**
+  - `tests/e2e/v2.spec.ts`: **4 / 4 passed** (Home, `Ctrl+K`, Queue drawer, Motion Lab, Script to Video, 2-video Voice Studio batch + ZIP)
+  - `tests/e2e/autosplit.spec.ts`: **1 / 1 passed** (180 s video with `00:00:20.000 → 00:02:40.000` at `1.5 min` → 2 exact Review clips)
 
-- **Motion presets:** video fade in/out, slow zoom, slide-up entrance, and audio fade in/out. These create editable keyframes, so you can refine them in the graph editor. Choose the fade/entrance duration first. Clips must be at least three frames long.
-- **Framing:** fit the complete media clip or fill the canvas with a centered crop. These reset the selected clip's position, rotation, scale and associated keyframes. The ratio menu controls the project dimensions.
-- **Speed and sound:** 0.25x to 4x playback with pitch preservation, gain presets, and mute. Speed changes duration without moving adjacent clips, so check gaps and overlaps. Set speed and gain before adding fades.
-- **Titles:** add a title card or lower third at the playhead, with a background plate and fade. Each is a separate editable text layer. Change fonts, color, positioning and text in Properties. A title near the sequence end can extend it.
-- **Review:** preview from the selected clip, undo/redo edits, save, reopen, and export using the normal timeline renderer. Presets replace only their affected animation channels; Undo restores the previous edit.
+---
 
-These tools complement the existing timeline, keyframes, masks and blend modes. This is a focused local editor, not full Premiere Pro or After Effects feature parity. Heavy effects, long 4K sequences and all codec combinations still need separate validation.
+## 12. Troubleshooting & Hardware Notes
 
-## Settings and legal information
+- **6 GB VRAM / 15.7 GB RAM laptops (e.g., RTX 4050):** Clipper serializes heavy renders and voice-batch items one at a time and streams files from disk so RAM stays flat. Avoid running multiple local LLM/TTS servers alongside 4K encodes.
+- **Python 3.14 vs. 3.11/3.12:** Heavy ML packages (`whisperX`, `openai-whisper`, PyTorch) frequently lag behind Python 3.14 wheel releases. Use `scripts/setup-media-ai.ps1` with Python `3.11` or `3.12` to keep an isolated `.venv-media`.
+- **MKV / unsupported codec won't play in browser:** Click **Create compatible playback preview** in Batch Clips. This creates an H.264/AAC preview proxy while keeping your original untouched for exports.
+- **Port already in use:** Another Clipper instance is running — either open that tab or start with `$env:PORT = '4320'; npm run dev`.
+- **Session expired after restart:** Simply refresh the browser tab to receive a new `clipper_session` cookie.
 
-Open **Settings** in the sidebar (or `/settings`). Change the new-project frame, starting frame rate and background; batch clip length, cut quality and resolution; caption language/provider; and finished-preview autoplay. Choose **Save preferences** to apply, **Discard changes** to undo unsaved edits, or **Reset defaults** followed by Save to restore defaults. Preferences are stored in this browser, apply to new projects/newly opened workspaces, and do not rewrite existing projects. Copy mode locks resolution to original; merging switches to precise cuts.
+---
 
-Cloud settings let you set session API keys and the Gemini model, clear session keys, and connect/disconnect Google Drive. Keys are held in server memory, never browser preferences. Clearing keys does not edit `.env`; environment keys return after restart. Active transcription blocks credential changes. Drive uploads still require an explicit action in Review. Live provider access is not established by the local settings tests.
+## 13. Documentation Index
 
-Storage paths and the browser download location are labeled as runtime/browser configuration rather than editable fields. Changing `CLIPPER_DATA_DIR` or `CLIPPER_PREVIEW_DIR` requires a restart and does not migrate files.
+- [LICENSE](LICENSE) — MIT License (`Copyright (c) 2026 GenZ Labs`)
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — Dependency, vendored code, font, emoji, and skill-repo notices
+- [SECURITY_AUDIT.md](SECURITY_AUDIT.md) — Security controls, `npm audit` record, and external OAuth requirements
+- [AUDIT.md](AUDIT.md) — Initial codebase remediation log (A-01 through A-13)
+- [VALIDATION.md](VALIDATION.md) — Chronological build & test validation log
 
-The legal section contains Terms and Conditions, a Privacy Policy, the MIT license for original Clipper web code, and third-party notices. Owner: **GenZ Labs**. Support/privacy: **genzlabs2599@gmail.com**. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Third-party components retain their licenses; this does not relicense MediaBunny, FFmpeg, vendored code or downloaded models. The documents describe this local build; review them and dependency redistribution requirements before a public commercial release. [GitHub's licensing guide](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) explains repository license scope.
+---
 
-## Clipper Studio v2 additions
+## 14. Copyright, License & Ownership
 
-Clipper Studio v2 upgrades the UI to a **Dark Editorial Creative Studio** (obsidian/graphite surfaces, electric-emerald accents, grouped sidebar, `Ctrl+K` Command Palette, and global **Queue** drawer) and adds three new studios backed by 5 distilled `SKILL.md` sub-agents (`server/agents/skills/`):
+Original **Clipper Studio** code is copyrighted and owned by **GenZ Labs** and distributed under the **[MIT License](LICENSE)** (`Copyright (c) 2026 GenZ Labs`).
 
-- **Script to Video** (`/script-to-video`): Google Flow–style storyboard studio powered by `gemini-2.5-flash` (scene planning) and `gemini-2.5-flash-image` (scene stills), with **automatic local HyperFrames/GSAP motion-graphic fallback**, single-scene regeneration, Ken Burns camera moves, FFmpeg assembly, synchronized SRT output, and `G0–G5` QA checks.
-- **Voice Studio** (`/voice-studio`): Batch voice changer for **1 to 50 videos** using **lossless `-c:v copy`** (keeps every video frame 100% identical while transforming spoken audio via local FFmpeg formant/pitch presets or an optional `debpalash/VoiceStudio` local HTTP API). Requires explicit voice-consent confirmation and supports streamed ZIP downloads.
-- **Motion & Frames Lab** (`/motion-lab`): 7 distilled motion/frame grammars (`minimal-part-header`, `editorial-vox`, `cinetic-dark`, `bang-kinetic`, `watercolor-brush`, `bauhaus-grid`, `ink-wash`), deterministic Playwright/Chromium HTML-to-MP4 frame capture (`server/render/motion-capture.mjs`), FFmpeg alpha compositor (`server/render/compositor.mjs`), an Opening Hook Scorer, and a live viewer for all **5 trained sub-agents** (`video-analyst-hook`, `motion-frame-director`, `script-to-video-producer`, `batch-voice-engineer`, `qa-gatekeeper`).
-- **Audio Intelligence, Procedural Art & URL Import (optional):**
-  - `server/audio-intel.py` (`librosa`): BPM, beats, energy peaks, and silence detection.
-  - `server/procedural-art.py` (CPU `Pillow`/`NumPy`): zero-GPU stylized scene generation inspired by `claude-drawing-skill`.
-  - `server/url-import.mjs` (`yt-dlp`): SSRF-guarded (`https://` only, private/loopback IPs blocked), rights-gated URL import.
-  - Run `powershell -ExecutionPolicy Bypass -File scripts/setup-media-ai.ps1` (pass `-IncludeWhisperX` for WhisperX/Whisper on Python 3.11/3.12) to create an isolated `.venv-media` without affecting your global Python.
-
-> **Instagram status:** Deferred behind an **Optional · Connect later** label in Settings. Local preview and manual MP4/ZIP export are the primary workflow; you can connect the existing Meta Graph API module later if desired.
-
-## Two-agent automation & Instagram publishing
-
-Open **Agents & publish** (`/agents`) to run the two-agent workflow on up to 3-hour videos:
-
-1. **Agent 1 — Video Analyst & Series Planner** (`server/agents/analyst.mjs`): samples keyframes and transcript excerpts to classify the video type (`movie`, `podcast`, `broadcast`, `tutorial`, `interview`, `vlog`, `sports`, `gaming`, `documentary`, `event`, `other`), summarizes context, and generates sequential captions and hashtags grounded in what is actually spoken (falling back to local heuristic planning when no Gemini key is configured).
-2. **Flexible Timeframe & `PART N` Above-Frame Rendering** (`server/media.mjs`, `server/agents/render-part.mjs`): pick any `From → To` window inside a 2–3 hour source and choose `1:00`, `1:30`, **`2:00`**, **`2:30`**, `3:00`, or a custom duration (`15–900 s`), with optional ±5 s sentence-boundary snapping and remainder handling. Renders `9:16` (`1080 × 1920`) Reels with **`PART 1`**, **`PART 2`**, **`PART 3`**, … above the video frame (plus optional series title, blurred backdrop, `Next: Part N+1` footer, burned SRT captions, and `-14 LUFS` audio normalization).
-3. **Agent 2 — Render & Instagram Publisher** (`server/agents/publisher.mjs`, `server/agents/orchestrator.mjs`, `server/instagram.mjs`): validates Meta Reels specs (H.264, `yuv420p`, AAC 48 kHz, closed GOP, `+faststart`, ≤ 300 MB), checks live daily publishing quota, enforces SHA-256 idempotency (preventing duplicate posts on retries/restarts), supports **Dry-Run** and **Review-First** modes (with optional auto-drip cooldown), and records every action to an append-only secret-redacted audit log (`.clipper-data/audit/events.jsonl`, exportable as CSV).
-
-### Instagram setup (official Meta Graph API only)
-
-No password login or unofficial APIs are used. Configure **Facebook Login for Business + Resumable Reels Upload** (`rupload.facebook.com`, streaming directly from your PC without public cloud video hosting):
-
-1. Convert your Instagram account to **Professional (Business/Creator)** and link it to a Facebook Page.
-2. Create a Meta Developer App with `instagram_basic`, `instagram_content_publish`, `pages_show_list`, and `pages_read_engagement` permissions.
-3. Configure an **HTTPS** redirect URI (for localhost, e.g. `mkcert` certificates via `CLIPPER_TLS_CERT` and `CLIPPER_TLS_KEY`; keep `certs/` untracked) and set `META_APP_ID`, `META_APP_SECRET`, and `INSTAGRAM_REDIRECT_URI` in `.env`.
-4. Optionally set `CLIPPER_VAULT_KEY` (64 hex chars / 32 bytes) to persist Instagram tokens encrypted at rest with **AES-256-GCM**. When unset, tokens live in server memory only.
-5. Connect in **Settings → Instagram publishing**, review rendered parts in **Agents & publish**, and confirm content rights before live publishing. See [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for the full security review and dependency audit.
-
-## Storage
-
-- Imported source files and saved project metadata live in `web/.clipper-data` by default. Set `CLIPPER_DATA_DIR` before startup to use another drive.
-- New native rendered clips live in the operating system's temporary `clipper-previews` folder, outside the project folder. `CLIPPER_PREVIEW_DIR` can change that location. Large files require temporary disk space even before a manual download.
-- Completed/paused/failed render previews and compatibility playback proxy MP4s are removed after 24 hours by a periodic cleanup while the server is running. Old renders from earlier app versions remain in their original export folder until you discard them.
-- Compatible playback copies also use temporary storage. Imported originals are retained for later edits. Downloaded files are controlled by your browser's download settings.
-- The local server binds to loopback and checks the Host, Origin and session cookie. It is intended for local use, not public hosting.
-
-## Tests and current validation
-
-```powershell
-npm run typecheck
-npm test
-npm run test:e2e
-npm run build
-```
-
-The browser tests use installed Microsoft Edge, isolated test data on port 4322, and synthetic footage. Artifacts go under `web/test-results`. The API suite uses port 4318. The heavy timeline editor route (`/edit/:id`) is lazy-loaded so `/`, `/batch`, `/photo`, and `/settings` load only the lightweight shell (~263 KB raw / ~87 KB gzip JS).
-
-See [VALIDATION.md](VALIDATION.md) and [AUDIT.md](AUDIT.md) for actual results, remediation history, and outstanding live-provider checks. Synthetic tests establish local workflow behavior, not recognition accuracy on every language, performance on every three-hour movie, or production parity with Premiere Pro.
-
-### Latest checked results
-
-On 27 December 2026, `npm run typecheck` passed with 0 errors, `npm run build` passed (14.45 s, zero circular chunk warnings, initial JS reduced from 1,951 KB to 262.67 KB / 86.55 KB gzip), and all **24 unit/API/media checks** passed (including regression tests for `geminiModel` validation and unsupported `'420'` resolution). In the Playwright Edge suite, 9/10 workflows passed on the full run and the post-reload timeline workflow passed on targeted rerun (`17.3 s`) after giving the lazy-loaded dev route a 20 s reload wait. See `AUDIT.md` and `VALIDATION.md` for details. Live NVIDIA/Gemini recognition and Drive uploads still require account configuration and have not been verified with live credentials.
-
-### Clone from GitHub
-
-```powershell
-git clone https://github.com/saran-github232/clipper-tool.git
-cd clipper-tool
-npm install
-npm run dev
-```
-
-Secrets, imported footage, temporary renders, installed dependencies, local Python environments, TLS certificates, audit logs and test outputs are excluded from source control. Configure your own `.env` using `.env.example` after cloning.
+- **What MIT gives you:** GitHub displays **MIT License** on the repository, your copyright notice (`Copyright (c) 2026 GenZ Labs`) must be preserved in copies, and the software is provided "AS IS" without warranty.
+- **What MIT allows others to do:** Because MIT is a permissive open-source license, others may copy, modify, redistribute, or use it commercially as long as they retain the copyright and license notice. *(If you ever want to prohibit commercial reuse or redistribution, replace `LICENSE` with a proprietary "All Rights Reserved" license or a copyleft/source-available license before public release.)*
+- **Third-party scope:** The MIT license in `LICENSE` applies **only** to original Clipper Studio code. Vendored code (`Artcraft`), `MediaBunny` (`MPL-2.0`), `OpenCut WASM` (`MIT`), `FFmpeg`/`FFprobe`, `GSAP`, Unicode emoji data, and optional Python runtimes/models remain under their respective licenses listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

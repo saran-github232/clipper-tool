@@ -25,7 +25,7 @@ export function driveRoutes(app,{origin,read,exportDir}){
   }
   app.get('/api/drive',(req,res)=>res.json({configured:!!(client&&secret),connected:!!credentials,redirectUri:redirect}));
   app.post('/api/drive/connect',(req,res)=>{
-    if(!client||!secret)throw new Error('Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in web/.env, then restart.');
+    if(!client||!secret)throw new Error('Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env, then restart.');
     prunePending();
     const state=randomBytes(32).toString('hex');
     pendingStates.set(state,Date.now()+600000);

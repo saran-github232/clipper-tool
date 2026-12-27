@@ -1,6 +1,6 @@
-# Web third-party notices
+# Third-party notices
 
-The MIT license in web/LICENSE applies to original Clipper web code by GenZ Labs. It does not replace the licenses of dependencies, vendored code, fonts, emoji data, codecs or downloaded models.
+The MIT license in `LICENSE` applies to original Clipper Studio code by GenZ Labs. It does not replace the licenses of dependencies, vendored code, fonts, emoji data, codecs or downloaded models.
 
 - Artcraft video editor: used under MIT; upstream also offers Apache-2.0. Preserve vendor/artcraft-video-editor/LICENSE-MIT, LICENSE-APACHE, NOTICE and CLIPPER-NOTICE.md. Local changes include adapters, preview controls, canvas ratio UI, rendering integration and save handling.
 - MediaBunny: MPL-2.0, as declared by the installed package. Its source and license remain under MPL-2.0. https://github.com/Vanilagy/mediabunny
