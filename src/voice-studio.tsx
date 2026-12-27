@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AudioLines, Download, Pause, Play, Trash2, Upload } from 'lucide-react';
-import { api, json, notify, upload } from './api';
+import { api, json, notify, upload, type UploadProgressInfo } from './api';
+import { UploadProgressCard } from './components/upload-progress';
 
 export default function VoiceStudio() {
   const [presets, setPresets] = useState<any[]>([]);
@@ -14,6 +15,9 @@ export default function VoiceStudio() {
   const [consent, setConsent] = useState(false);
   const [activeId, setActiveId] = useState('');
   const [busy, setBusy] = useState('');
+  const [uploadState, setUploadState] = useState<UploadProgressInfo | null>(null);
+  const [uploadBatchLabel, setUploadBatchLabel] = useState('');
+  const uploadAbort = useRef<AbortController | null>(null);
 
   async function refresh() {
     const [pr, m, b] = await Promise.all([
@@ -39,19 +43,30 @@ export default function VoiceStudio() {
   async function handleMultiUpload(files: FileList | null) {
     if (!files?.length) return;
     const list = Array.from(files).slice(0, 50);
+    const ctrl = new AbortController();
+    uploadAbort.current = ctrl;
     setBusy(`Uploading ${list.length} video(s)…`);
     const uploadedIds: string[] = [];
     try {
-      for (const f of list) {
-        const m = await upload(f);
+      for (let i = 0; i < list.length; i++) {
+        setUploadBatchLabel(`File ${i + 1} of ${list.length}`);
+        const m = await upload(list[i], { signal: ctrl.signal, onProgress: setUploadState });
         uploadedIds.push(m.id);
       }
       await refresh();
       setSelectedIds((prev) => [...new Set([...prev, ...uploadedIds])].slice(0, 50));
       notify(`Uploaded ${uploadedIds.length} video(s).`);
     } catch (e) {
-      notify((e as Error).message);
+      if ((e as Error).name !== 'AbortError') notify((e as Error).message);
+      else notify(`Upload cancelled (${uploadedIds.length} uploaded).`);
+      if (uploadedIds.length) {
+        await refresh();
+        setSelectedIds((prev) => [...new Set([...prev, ...uploadedIds])].slice(0, 50));
+      }
     } finally {
+      uploadAbort.current = null;
+      setUploadState(null);
+      setUploadBatchLabel('');
       setBusy('');
     }
   }
@@ -133,6 +148,14 @@ export default function VoiceStudio() {
           />
         </label>
       </div>
+
+      {uploadState && (
+        <UploadProgressCard
+          progress={uploadState}
+          batchLabel={uploadBatchLabel}
+          onCancel={() => uploadAbort.current?.abort()}
+        />
+      )}
 
       <div className="studio-split">
         <form className="batch-form studio-form" onSubmit={(e) => void startBatch(e)}>

@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bot, CheckCircle2, Download, ExternalLink, Pause, Play, RefreshCw, ShieldCheck, Trash2, Upload } from 'lucide-react';
-import { api, json, notify, upload } from './api';
+import { api, json, notify, upload, type UploadProgressInfo } from './api';
+import { UploadProgressCard } from './components/upload-progress';
 import { FRAME_PRESETS } from '../shared/frame-presets.mjs';
 
 const VIDEO_TYPE_OPTIONS = [
@@ -63,6 +64,8 @@ export default function AgentsWorkspace() {
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [showSafeZone, setShowSafeZone] = useState(true);
   const [busy, setBusy] = useState('');
+  const [uploadState, setUploadState] = useState<UploadProgressInfo | null>(null);
+  const uploadAbort = useRef<AbortController | null>(null);
   const [tab, setTab] = useState<'pipeline' | 'audit'>('pipeline');
   const [auditFilter, setAuditFilter] = useState('');
 
@@ -100,15 +103,20 @@ export default function AgentsWorkspace() {
 
   async function handleImport(file?: File) {
     if (!file) return;
+    const ctrl = new AbortController();
+    uploadAbort.current = ctrl;
     setBusy('Importing video…');
     try {
-      const m = await upload(file);
+      const m = await upload(file, { signal: ctrl.signal, onProgress: setUploadState });
       await refresh();
       setMediaId(m.id);
       notify(`Imported ${m.name}`);
     } catch (e) {
-      notify((e as Error).message);
+      if ((e as Error).name !== 'AbortError') notify((e as Error).message);
+      else notify('Upload cancelled.');
     } finally {
+      uploadAbort.current = null;
+      setUploadState(null);
       setBusy('');
     }
   }
@@ -245,6 +253,8 @@ export default function AgentsWorkspace() {
           />
         </label>
       </div>
+
+      {uploadState && <UploadProgressCard progress={uploadState} onCancel={() => uploadAbort.current?.abort()} />}
 
       <div className="ig-status-strip" role="status">
         <ShieldCheck size={16} />

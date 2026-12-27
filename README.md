@@ -208,6 +208,7 @@ flowchart TB
 - Explicit **Save project** flushing with unsaved-changes warnings.
 
 ### 5.2 Batch Clips — Trim, Merge & Exact `From → To` Auto Split (`/batch`)
+- **Live footage upload progress:** Uses `XMLHttpRequest` (`src/api.ts`) + [UploadProgressCard](file:///c:/AndroidPro/clipper/src/components/upload-progress.tsx) across **Batch clips**, **Agents & QA**, and **Voice Studio** (showing `File X of N`). Displays filename, percentage bar, **MB/GB uploaded of total**, live **upload speed (MB/s)**, **ETA**, FFprobe verification state, and a **Cancel** button.
 - Supports source videos up to **3 hours** (up to 100 GB or free disk minus 512 MB).
 - Optional **H.264/AAC compatibility playback proxy** for browser-unfriendly containers (like MKV); native exports always read the original source.
 - Three workflows:
