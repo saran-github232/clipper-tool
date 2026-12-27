@@ -853,6 +853,30 @@ input, select, textarea {
   color: var(--text-muted);
 }
 
+.platform-box {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  display: grid;
+  gap: 8px;
+}
+
+.platform-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.platform-meta strong {
+  color: var(--text-primary);
+}
+
 .add-text-box {
   margin: 14px 0;
   padding: 12px 14px;

@@ -149,9 +149,12 @@ app.post('/api/jobs',async(req,res)=>{
   const labelStart=b.labelStart!==undefined&&b.labelStart!==null&&b.labelStart!==''?Math.max(0,Math.floor(Number(b.labelStart)||0)):null;
   const clipLabels=Array.isArray(b.clipLabels)?b.clipLabels.slice(0,200).map(v=>String(v||'').trim().slice(0,100)):[];
   const hasAnyLabel=labelMode==='custom'?clipLabels.some(Boolean):!!label.trim();
-  if(b.mode==='copy'&&(caption||hasAnyLabel||srt||b.resolution!=='original'))return res.status(400).json({error:'Original copy requires no overlays or scaling.'});
+  const frame=frameSettings(b.frameId||'original',b.frameFit||'contain');
+  const platformKey=String(b.platformKey||'original').slice(0,40);
+  const platformLabel=String(b.platformLabel||'').trim().slice(0,60);
+  if(b.mode==='copy'&&(caption||hasAnyLabel||srt||b.resolution!=='original'||frame.id!=='original'))return res.status(400).json({error:'Original copy requires no overlays, resizing, or platform frame change.'});
   if(b.mode==='copy'&&!['h264','hevc','mpeg4','av1'].includes(m.codec))return res.status(400).json({error:'This codec cannot be copied to MP4. Choose exact export.'});
-  const job={id:randomUUID(),mediaId:m.id,name:m.name,createdAt:Date.now(),temporary:true,merge,custom:!!b.ranges,status:'queued',interval:Number(b.interval)||60,splitFrom,splitTo:Math.min(m.duration,splitTo),resolution:b.resolution,mode:b.mode,caption,label,labelMode,labelPosition,labelStart,clipLabels,srt,position:b.position==='top'?'top':'bottom',clips,outputs:[],progress:0};
+  const job={id:randomUUID(),mediaId:m.id,name:m.name,createdAt:Date.now(),temporary:true,merge,custom:!!b.ranges,status:'queued',interval:Number(b.interval)||60,splitFrom,splitTo:Math.min(m.duration,splitTo),resolution:b.resolution,frameId:frame.id,frameFit:frame.fit,platformKey,platformLabel,mode:b.mode,caption,label,labelMode,labelPosition,labelStart,clipLabels,srt,position:b.position==='top'?'top':'bottom',clips,outputs:[],progress:0};
   await save('jobs',job);res.status(201).json(job);void pump();
 });
 app.post('/api/jobs/:id/edit',async(req,res)=>{
@@ -207,13 +210,22 @@ async function pump(){
       await run(ffmpeg,['-hide_banner','-v','error','-y',...trimArgs,'-i',source,'-map','0:v:0','-map','0:a:0?','-c','copy','-f','segment','-segment_time',String(job.interval),'-segment_start_number','1','-reset_timestamps','1','-segment_format','mp4','Part-%04d.mp4'],{signal,cwd:dir});
       for(const name of (await readdir(dir)).filter(n=>/^Part-\d+\.mp4$/.test(n)).sort()){const meta=await probe(path.join(dir,name));job.outputs.push({name,duration:meta.duration,width:meta.width,height:meta.height});}
     }else{
-      const cues=parseSrt(job.srt),size=dimensions(m.width,m.height,job.resolution);
+      const cues=parseSrt(job.srt);
+      const targetFrame=frameSettings(job.frameId||'original',job.frameFit||'contain');
+      const useFramePreset=targetFrame.id!=='original';
+      const size=useFramePreset?{width:targetFrame.width,height:targetFrame.height}:dimensions(m.width,m.height,job.resolution);
       const fontPath=resolveFontPath();
       const fontArg=fontPath?`fontfile='${fontPath.replace(/\\/g,'/').replace(/:/g,'\\:').replace(/'/g,"\\'")}':`:'';
       const labelPos=job.labelPosition||'top';
       const labelMode=job.labelMode||'series';
       const hasAnyLabel=labelMode==='custom'?(job.clipLabels||[]).some(Boolean):!!String(job.label||'').trim();
-      const padH=(job.mode!=='copy'&&hasAnyLabel&&labelPos==='above')?Math.max(48,Math.round(size.height*0.11/2)*2):0;
+      // Compute if Fit mode inside a taller frame (e.g., 16:9 movie inside 9:16 Reels) already has clean black space above the picture.
+      const scaledDrawH=(useFramePreset&&targetFrame.fit==='contain'&&m.width&&m.height)
+        ?Math.round(m.height*Math.min(size.width/m.width,size.height/m.height))
+        :size.height;
+      const builtInTopSpace=useFramePreset&&targetFrame.fit==='contain'?Math.floor((size.height-scaledDrawH)/2):0;
+      const hasBuiltInAboveSpace=builtInTopSpace>=Math.max(48,Math.round(size.height*0.09));
+      const padH=(job.mode!=='copy'&&hasAnyLabel&&labelPos==='above'&&!hasBuiltInAboveSpace)?Math.max(48,Math.round(size.height*0.11/2)*2):0;
       const expectedH=size.height+padH;
       for(let clipIdx=0;clipIdx<job.clips.length;clipIdx++){
         const clip=job.clips[clipIdx];
@@ -232,16 +244,24 @@ async function pump(){
         const partCues=[...(title?[{start:clip.start,end:clip.start+clip.duration,text:title}]:[]),...cues];
         const burn=clipSrt(partCues,clip.start,clip.duration);
         await writeFile(path.join(dir,'overlay.srt'),burn);
-        const filter=[`scale=${size.width}:${size.height}`];
+        const filter=[];
+        if(useFramePreset){
+          if(targetFrame.fit==='cover')filter.push(`scale=${size.width}:${size.height}:force_original_aspect_ratio=increase,crop=${size.width}:${size.height},setsar=1`);
+          else filter.push(`scale=${size.width}:${size.height}:force_original_aspect_ratio=decrease,pad=${size.width}:${size.height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1`);
+        }else{
+          filter.push(`scale=${size.width}:${size.height}`);
+        }
         if(padH>0)filter.push(`pad=${size.width}:${expectedH}:0:${padH}:black`);
         if(clipLabel&&job.mode!=='copy'){
           await writeFile(path.join(dir,'label.txt'),clipLabel,'utf8');
-          const fontSize=Math.max(22,Math.round(size.height*0.048));
+          const fontSize=Math.max(22,Math.round((useFramePreset?Math.min(size.width,size.height)*0.068:size.height*0.048)));
           const yExpr=labelPos==='above'
-            ?`(${padH}-text_h)/2`
+            ?(hasBuiltInAboveSpace
+              ?`${Math.max(Math.round(size.height*0.08),builtInTopSpace-Math.round(Math.min(builtInTopSpace*0.35,size.height*0.1)))}-text_h/2`
+              :`(${padH}-text_h)/2`)
             :labelPos==='top'
-              ?`${Math.round(size.height*0.05)}`
-              :`h-text_h-${Math.round(size.height*0.08)}`;
+              ?`${Math.round(size.height*0.06)}`
+              :`h-text_h-${Math.round(size.height*0.09)}`;
           filter.push(`drawtext=${fontArg}textfile='label.txt':reload=0:fontsize=${fontSize}:fontcolor=white:box=1:boxcolor=black@0.72:boxborderw=${Math.max(8,Math.round(fontSize*0.28))}:x=(w-text_w)/2:y=${yExpr}`);
         }
         if(burn)filter.push(`subtitles=overlay.srt:force_style='FontName=Arial,FontSize=22,Alignment=${job.position==='top'?8:2},MarginV=24,Outline=1'`);
