@@ -2,6 +2,7 @@
 .env.local
 .venv/
 .clipper-data/
+certs/
 node_modules/
 dist/
 test-results/

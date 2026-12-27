@@ -2,7 +2,7 @@
 
 **Date:** 27 December 2026  
 **Scope:** `web/` (`src/`, `server/`, `shared/`, `tests/`, `vite.config.ts`, `tsconfig.app.json`, `package.json`)  
-**Parent repo:** `https://github.com/saran-github232/editor.git` (Android/Kotlin source unchanged)
+**Repo:** `https://github.com/saran-github232/clipper-tool.git` (web-only studio)
 
 ---
 

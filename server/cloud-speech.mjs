@@ -66,4 +66,5 @@ export function cloudSpeechRoutes(app,{root,data,previews,read}){
     }catch(e){state={...state,status:signal.aborted?'cancelled':'failed',error:signal.aborted?'Cancelled.':e.message};}
     finally{if(dir)await rm(dir,{recursive:true,force:true});}})();
   });
+  return {getConfig:()=>({geminiKey:config.geminiKey,geminiModel:config.geminiModel})};
 }

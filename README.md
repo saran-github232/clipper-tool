@@ -1,13 +1,13 @@
 # Clipper Studio web app
 
-This guide covers the web app only. The Kotlin/Android app is unchanged.
+This guide covers the **Clipper Studio** web application.
 
 ## Run locally
 
 Use Node.js 22.12 or newer. In PowerShell:
 
 ```powershell
-cd C:\AndroidPro\clipper\web
+cd C:\AndroidPro\clipper
 npm install
 npm run dev
 ```
@@ -19,7 +19,7 @@ npm run build
 npm start
 ```
 
-Run these commands from `web`, not the Android project root. If PowerShell blocks `npm.ps1`, use `npm.cmd run dev`. If the port is occupied, use the already-running Clipper instance or stop that instance before starting another. To choose a different port:
+Run these commands from the repository root (`clipper`). If PowerShell blocks `npm.ps1`, use `npm.cmd run dev`. If the port is occupied, use the already-running Clipper instance or stop that instance before starting another. To choose a different port:
 
 ```powershell
 $env:PORT='4320'
@@ -160,6 +160,24 @@ Storage paths and the browser download location are labeled as runtime/browser c
 
 The legal section contains Terms and Conditions, a Privacy Policy, the MIT license for original Clipper web code, and third-party notices. Owner: **GenZ Labs**. Support/privacy: **genzlabs2599@gmail.com**. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Third-party components retain their licenses; this does not relicense MediaBunny, FFmpeg, vendored code or downloaded models. The documents describe this local build; review them and dependency redistribution requirements before a public commercial release. [GitHub's licensing guide](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) explains repository license scope.
 
+## Two-agent automation & Instagram publishing
+
+Open **Agents & publish** (`/agents`) to run the two-agent workflow on up to 3-hour videos:
+
+1. **Agent 1 — Video Analyst & Series Planner** (`server/agents/analyst.mjs`): samples keyframes and transcript excerpts to classify the video type (`movie`, `podcast`, `broadcast`, `tutorial`, `interview`, `vlog`, `sports`, `gaming`, `documentary`, `event`, `other`), summarizes context, and generates sequential captions and hashtags grounded in what is actually spoken (falling back to local heuristic planning when no Gemini key is configured).
+2. **Flexible Timeframe & `PART N` Above-Frame Rendering** (`server/media.mjs`, `server/agents/render-part.mjs`): pick any `From → To` window inside a 2–3 hour source and choose `1:00`, `1:30`, **`2:00`**, **`2:30`**, `3:00`, or a custom duration (`15–900 s`), with optional ±5 s sentence-boundary snapping and remainder handling. Renders `9:16` (`1080 × 1920`) Reels with **`PART 1`**, **`PART 2`**, **`PART 3`**, … above the video frame (plus optional series title, blurred backdrop, `Next: Part N+1` footer, burned SRT captions, and `-14 LUFS` audio normalization).
+3. **Agent 2 — Render & Instagram Publisher** (`server/agents/publisher.mjs`, `server/agents/orchestrator.mjs`, `server/instagram.mjs`): validates Meta Reels specs (H.264, `yuv420p`, AAC 48 kHz, closed GOP, `+faststart`, ≤ 300 MB), checks live daily publishing quota, enforces SHA-256 idempotency (preventing duplicate posts on retries/restarts), supports **Dry-Run** and **Review-First** modes (with optional auto-drip cooldown), and records every action to an append-only secret-redacted audit log (`.clipper-data/audit/events.jsonl`, exportable as CSV).
+
+### Instagram setup (official Meta Graph API only)
+
+No password login or unofficial APIs are used. Configure **Facebook Login for Business + Resumable Reels Upload** (`rupload.facebook.com`, streaming directly from your PC without public cloud video hosting):
+
+1. Convert your Instagram account to **Professional (Business/Creator)** and link it to a Facebook Page.
+2. Create a Meta Developer App with `instagram_basic`, `instagram_content_publish`, `pages_show_list`, and `pages_read_engagement` permissions.
+3. Configure an **HTTPS** redirect URI (for localhost, e.g. `mkcert` certificates via `CLIPPER_TLS_CERT` and `CLIPPER_TLS_KEY`; keep `certs/` untracked) and set `META_APP_ID`, `META_APP_SECRET`, and `INSTAGRAM_REDIRECT_URI` in `.env`.
+4. Optionally set `CLIPPER_VAULT_KEY` (64 hex chars / 32 bytes) to persist Instagram tokens encrypted at rest with **AES-256-GCM**. When unset, tokens live in server memory only.
+5. Connect in **Settings → Instagram publishing**, review rendered parts in **Agents & publish**, and confirm content rights before live publishing. See [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for the full security review and dependency audit.
+
 ## Storage
 
 - Imported source files and saved project metadata live in `web/.clipper-data` by default. Set `CLIPPER_DATA_DIR` before startup to use another drive.
@@ -188,10 +206,10 @@ On 27 December 2026, `npm run typecheck` passed with 0 errors, `npm run build` p
 ### Clone from GitHub
 
 ```powershell
-git clone https://github.com/saran-github232/editor.git
-cd editor/web
+git clone https://github.com/saran-github232/clipper-tool.git
+cd clipper-tool
 npm install
 npm run dev
 ```
 
-Secrets, imported footage, temporary renders, installed dependencies, local Python environments and test outputs are excluded from source control. Configure your own `web/.env` using `.env.example` after cloning. The retained Android source is included, but these changes and checks target the web app only.
+Secrets, imported footage, temporary renders, installed dependencies, local Python environments, TLS certificates, audit logs and test outputs are excluded from source control. Configure your own `.env` using `.env.example` after cloning.

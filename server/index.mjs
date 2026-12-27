@@ -3,6 +3,8 @@ import {frameSettings} from '../shared/frame-presets.mjs';
 import express from 'express';
 import {validateLayers,prepareEdit,renderEdit} from './clip-edit.mjs';
 import {createServer as createHttpServer} from 'node:http';
+import {createServer as createHttpsServer} from 'node:https';
+import {readFileSync} from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, rename, readdir, stat, rm, statfs } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
@@ -15,6 +17,9 @@ import { ffmpeg, probe, run, planClips, planRanges, dimensions, parseSrt, clipSr
 import {speechRoutes} from './speech.mjs';
 import {cloudSpeechRoutes} from './cloud-speech.mjs';
 import {driveRoutes} from './drive.mjs';
+import {createAuditLog} from './security/audit-log.mjs';
+import {createInstagramService} from './instagram.mjs';
+import {createPipelineOrchestrator} from './agents/orchestrator.mjs';
 import {ZipArchive} from 'archiver';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -22,7 +27,12 @@ const data=path.resolve(process.env.CLIPPER_DATA_DIR||path.join(root,'.clipper-d
 const previews=path.resolve(process.env.CLIPPER_PREVIEW_DIR||path.join(os.tmpdir(),'clipper-previews'));
 await mkdir(previews,{recursive:true});
 const exportDir=j=>path.join(j.temporary?previews:path.join(data,'exports'),j.id);
-const port=Number(process.env.PORT||4317), origin=`http://127.0.0.1:${port}`;
+const port=Number(process.env.PORT||4317);
+const useTls=!!(process.env.CLIPPER_TLS_CERT&&process.env.CLIPPER_TLS_KEY);
+const protocol=useTls?'https':'http';
+const origin=`${protocol}://127.0.0.1:${port}`;
+const allowedHosts=new Set([`127.0.0.1:${port}`,`localhost:${port}`]);
+const allowedOrigins=new Set([`${protocol}://127.0.0.1:${port}`,`${protocol}://localhost:${port}`]);
 const token=randomBytes(32).toString('hex'), app=express();
 const directories=['projects','media','jobs','exports'];
 for(const name of directories)await mkdir(path.join(data,name),{recursive:true});
@@ -34,9 +44,9 @@ async function save(kind,value){await saveJson(file(kind,value.id),value);}
 async function list(kind){const names=(await readdir(path.join(data,kind))).filter(n=>n.endsWith('.json'));return Promise.all(names.map(n=>read(kind,n.slice(0,-5))));}
 app.disable('x-powered-by');
 app.use((req,res,next)=>{
-  if(req.headers.host!==`127.0.0.1:${port}`)return res.status(403).json({error:'Use the local 127.0.0.1 address.'});
-  if(req.headers.origin&&req.headers.origin!==origin)return res.status(403).json({error:'Cross-origin access denied.'});
-  if(['cross-site','same-site'].includes(req.headers['sec-fetch-site'])&&!(req.method==='GET'&&req.path==='/oauth/drive/callback'))return res.status(403).json({error:'External website access denied.'});
+  if(!allowedHosts.has(req.headers.host))return res.status(403).json({error:'Use the local 127.0.0.1 address.'});
+  if(req.headers.origin&&!allowedOrigins.has(req.headers.origin))return res.status(403).json({error:'Cross-origin access denied.'});
+  if(['cross-site','same-site'].includes(req.headers['sec-fetch-site'])&&!(req.method==='GET'&&(req.path==='/oauth/drive/callback'||req.path==='/oauth/instagram/callback')))return res.status(403).json({error:'External website access denied.'});
   res.set({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','X-Frame-Options':'DENY'});
   if(req.method==='GET' && !req.path.startsWith('/api/') && (req.path==='/' || req.headers.accept?.includes('text/html')))res.cookie('clipper_session',token,{httpOnly:true,sameSite:'strict',path:'/'});
   if(req.path.startsWith('/api/')&&!req.headers.cookie?.split(';').some(c=>c.trim()===`clipper_session=${token}`))return res.status(401).json({error:'Open Clipper in this browser first.'});
@@ -64,8 +74,16 @@ app.post('/api/media',async(req,res)=>{
 });
 app.use(express.json({limit:'12mb'}));
 speechRoutes(app,{root,data,read});
-cloudSpeechRoutes(app,{root,data,previews,read});
+const cloudSpeech=cloudSpeechRoutes(app,{root,data,previews,read});
 driveRoutes(app,{origin,read,exportDir});
+let instagram;
+const auditLog=createAuditLog({dataDir:data,getSecrets:()=>[...(instagram?.getSecrets()||[]),cloudSpeech.getConfig().geminiKey].filter(Boolean)});
+instagram=createInstagramService({dataDir:data,auditLog,origin});
+await instagram.ensureLoaded();
+instagram.registerRoutes(app);
+const orchestrator=createPipelineOrchestrator({dataDir:data,previewsDir:previews,readMedia:v=>read('media',v),instagram,auditLog,getGeminiConfig:cloudSpeech.getConfig});
+await orchestrator.recoverOnStartup();
+orchestrator.registerRoutes(app);
 app.get('/api/media',async(req,res)=>res.json(await list('media')));
 app.get('/api/media/:id',async(req,res)=>res.json(await read('media',req.params.id)));
 app.get('/api/media/:id/content',async(req,res)=>{const m=await read('media',req.params.id);res.type(m.mime);res.sendFile(path.join(data,'media',m.id+m.ext),{dotfiles:'allow'});});
@@ -207,7 +225,7 @@ async function pump(){
   }catch(e){job.status=active.controller.signal.aborted?'paused':'failed';job.message=job.status==='paused'?'Paused. Finished clips are safe.':String(e.message).slice(-3000);}
   finally{await rm(path.join(dir,'overlay.srt'),{force:true});await save('jobs',job);active=null;void pump();}
 }
-const server=createHttpServer(app);
+const server=useTls?createHttpsServer({cert:readFileSync(process.env.CLIPPER_TLS_CERT),key:readFileSync(process.env.CLIPPER_TLS_KEY)},app):createHttpServer(app);
 if(process.argv.includes('--dev')){const {createServer}=await import('vite');const vite=await createServer({root,server:{middlewareMode:true,hmr:{server}},appType:'spa'});app.use(vite.middlewares);}
 else {app.use(express.static(path.join(root,'dist')));app.get('/{*path}',(req,res)=>res.sendFile(path.join(root,'dist','index.html')));}
 app.use((err,req,res,next)=>{console.error(err.message);if(!res.headersSent)res.status(err.status||400).json({error:err.status===404?'Not found':err.message});});
