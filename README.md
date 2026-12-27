@@ -43,7 +43,7 @@ If FFmpeg is missing after installation, npm may have blocked its install script
 
 In Review, use **Finished part** to switch between rendered clips, **Preview last 10 seconds** to check an ending, or **Edit this clip** to add text and emojis without leaving Review. **Change trim ranges** restores the source range separately. If an older preview file is missing, **Rebuild playable preview** creates a new precise-cut render from the original and opens it when ready. This requires the imported original to still be available and does not download anything automatically.
 
-MP4 downloads include burned-in captions when captions were supplied. The ZIP includes both the MP4 and editable SRT. Caption times are trimmed and rebased to each output, including the merged sequence. Auto split still supports 60, 90, 120, 150 and 180-second parts.
+MP4 downloads include burned-in captions when captions were supplied. The ZIP includes both the MP4 and editable SRT. Caption times are trimmed and rebased to each output, including the merged sequence. **Auto split** supports selecting an exact **From → To** window (with **Mark start**, **Mark end**, **Preview start**, **Preview last 10s**, and **Full video** controls) to skip opening titles/director names and end credits before splitting into 60, 90, 120, 150, or 180-second parts.
 
 ## Edit a finished trim or merge
 

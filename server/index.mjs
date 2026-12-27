@@ -13,7 +13,7 @@ import { Transform } from 'node:stream';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { ffmpeg, probe, run, planClips, planRanges, dimensions, parseSrt, clipSrt, stamp } from './media.mjs';
+import { ffmpeg, probe, run, planClips, planRanges, planWindowedClips, dimensions, parseSrt, clipSrt, stamp } from './media.mjs';
 import {speechRoutes} from './speech.mjs';
 import {cloudSpeechRoutes} from './cloud-speech.mjs';
 import {driveRoutes} from './drive.mjs';
@@ -133,7 +133,10 @@ app.post('/api/jobs',async(req,res)=>{
   const b=req.body,m=await read('media',b.mediaId);
   if(m.kind!=='video')return res.status(400).json({error:'Choose a video.'});
   const merge=b.merge===true;
-  const clips=b.ranges?planRanges(m.duration,b.ranges,merge):planClips(m.duration,Number(b.interval));
+  const hasWindow=!b.ranges&&(b.from!==undefined||b.to!==undefined);
+  const splitFrom=hasWindow?Number(b.from??0):0;
+  const splitTo=hasWindow?Number(b.to??m.duration):m.duration;
+  const clips=b.ranges?planRanges(m.duration,b.ranges,merge):hasWindow?planWindowedClips(m.duration,{from:splitFrom,to:splitTo,clipLength:Number(b.interval)}):planClips(m.duration,Number(b.interval));
   if(merge&&!b.ranges)return res.status(400).json({error:'Select time ranges to merge.'});
   if(!['original','720','1080','2160'].includes(b.resolution)||!['exact','copy'].includes(b.mode))return res.status(400).json({error:'Invalid export settings.'});
   if(merge&&b.mode==='copy')return res.status(400).json({error:'Use exact cuts for a frame-accurate merged sequence.'});
@@ -141,7 +144,7 @@ app.post('/api/jobs',async(req,res)=>{
   const caption=String(b.caption||'').slice(0,1000),label=String(b.label||'').slice(0,100),srt=String(b.srt||'');parseSrt(srt);
   if(b.mode==='copy'&&(caption||label||srt||b.resolution!=='original'))return res.status(400).json({error:'Original copy requires no overlays or scaling.'});
   if(b.mode==='copy'&&!['h264','hevc','mpeg4','av1'].includes(m.codec))return res.status(400).json({error:'This codec cannot be copied to MP4. Choose exact export.'});
-  const job={id:randomUUID(),mediaId:m.id,name:m.name,createdAt:Date.now(),temporary:true,merge,custom:!!b.ranges,status:'queued',interval:Number(b.interval)||60,resolution:b.resolution,mode:b.mode,caption,label,srt,position:b.position==='top'?'top':'bottom',clips,outputs:[],progress:0};
+  const job={id:randomUUID(),mediaId:m.id,name:m.name,createdAt:Date.now(),temporary:true,merge,custom:!!b.ranges,status:'queued',interval:Number(b.interval)||60,splitFrom,splitTo:Math.min(m.duration,splitTo),resolution:b.resolution,mode:b.mode,caption,label,srt,position:b.position==='top'?'top':'bottom',clips,outputs:[],progress:0};
   await save('jobs',job);res.status(201).json(job);void pump();
 });
 app.post('/api/jobs/:id/edit',async(req,res)=>{
@@ -191,7 +194,10 @@ async function pump(){
     if(job.mode==='copy'&&!job.custom){
       // One continuous demux pass: each compressed packet belongs to exactly one output.
       job.outputs=[];
-      await run(ffmpeg,['-hide_banner','-v','error','-y','-i',source,'-map','0:v:0','-map','0:a:0?','-c','copy','-f','segment','-segment_time',String(job.interval),'-segment_start_number','1','-reset_timestamps','1','-segment_format','mp4','Part-%04d.mp4'],{signal,cwd:dir});
+      const winStart=Number(job.splitFrom)||0;
+      const winEnd=Number.isFinite(job.splitTo)?Math.min(m.duration,job.splitTo):m.duration;
+      const trimArgs=(winStart>0||winEnd<m.duration-0.05)?['-ss',String(winStart),'-t',String(Math.max(0.1,winEnd-winStart))]:[];
+      await run(ffmpeg,['-hide_banner','-v','error','-y',...trimArgs,'-i',source,'-map','0:v:0','-map','0:a:0?','-c','copy','-f','segment','-segment_time',String(job.interval),'-segment_start_number','1','-reset_timestamps','1','-segment_format','mp4','Part-%04d.mp4'],{signal,cwd:dir});
       for(const name of (await readdir(dir)).filter(n=>/^Part-\d+\.mp4$/.test(n)).sort()){const meta=await probe(path.join(dir,name));job.outputs.push({name,duration:meta.duration,width:meta.width,height:meta.height});}
     }else{
       const cues=parseSrt(job.srt),size=dimensions(m.width,m.height,job.resolution);
