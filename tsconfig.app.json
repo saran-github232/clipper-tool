@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": false,
+    "resolveJsonModule": true
+  },
+  "include": [
+    "src",
+    "shared/frame-presets.mjs",
+    "vendor/artcraft-video-editor/src/lib/types/eyedropper.d.ts"
+  ]
+}
